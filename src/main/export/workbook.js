@@ -63,6 +63,7 @@ function exportValue(type, raw, location) {
       break;
     case 'text':
     case 'select':
+    case 'color':
       if (typeof raw === 'string') return textValue(raw, location);
       break;
     case 'checkbox':

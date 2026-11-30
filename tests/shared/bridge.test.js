@@ -31,6 +31,10 @@ test('bridge предоставляет только операции прило
   await assert.rejects(bridge.setTheme({ theme: 'dark' }));
   assert.deepEqual(await bridge.getAppearance(), [CHANNELS.GET_APPEARANCE]);
   assert.deepEqual(await bridge.setAppearance(DEFAULT_APPEARANCE), [CHANNELS.SET_APPEARANCE, DEFAULT_APPEARANCE]);
+  const previous = { fontSize: 15, fontFamily: 'arial', primaryColor: '#1A2B3C', secondaryColor: null };
+  assert.deepEqual(await bridge.setAppearance(previous),
+    [CHANNELS.SET_APPEARANCE, { ...previous, primaryColor: '#1a2b3c', designTheme: 'standard' }]);
+  await assert.rejects(bridge.setAppearance({ ...DEFAULT_APPEARANCE, designTheme: 'unknown' }));
   await assert.rejects(bridge.setAppearance({ ...DEFAULT_APPEARANCE, fontSize: 10 }));
   assert.deepEqual(await bridge.listTables(), [CHANNELS.LIST_TABLES]);
   assert.deepEqual(await bridge.listTableSorts(), [CHANNELS.LIST_TABLE_SORTS]);

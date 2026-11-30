@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { DEFAULT_APPEARANCE } from '../../src/shared/settings.js';
 import { checkSettingsLayout } from './settingsLayout.mjs';
 
-const customized = { fontFamily: 'harry-potter', fontSize: 16, primaryColor: '#000000', secondaryColor: '#e87ca1' };
-const sizeInput = value => `input[name="fontSize"][value="${value}"]`;
+const customized = { designTheme: 'standard', fontFamily: 'harry-potter', fontSize: 20, primaryColor: '#000000', secondaryColor: '#e87ca1' };
 const control = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
 
 // Serialize a small sample of actual UI styles across the two launches of the temporary profile.
@@ -37,6 +36,7 @@ export async function checkAppearance(window, evaluate, waitFor, phase) {
   window.showInactive();
   window.setContentSize(1120, 740);
   const fonts = control('select[name="fontFamily"]');
+  const sizes = control('select[name="fontSize"]');
   const root = 'document.documentElement';
   const reset = control('[data-action="reset-appearance"]');
   await waitFor(fonts + '?.matches(":enabled")');
@@ -71,14 +71,16 @@ export async function checkAppearance(window, evaluate, waitFor, phase) {
   if (phase === 'appearance') {
     const choices = await evaluate('Array.from(' + fonts + '.options, option => option.value)');
     assert.deepEqual(choices.sort(), ['arial', 'cormorant', 'harry-potter', 'manrope', 'system']);
-    assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(\'input[name="fontSize"]\'), input => input.value).sort()'),
-      ['12', '13', '14', '15', '16']);
+    assert.deepEqual(await evaluate('Array.from(' + sizes + '.options, option => Number(option.value))'),
+      [12, 13, 14, 15, 16, 17, 18, 19, 20]);
     assert.deepEqual(await evaluate('window.inventory.getAppearance()'), DEFAULT_APPEARANCE);
     await checkSettingsLayout(window, evaluate, waitFor, 14);
     await evaluate('localStorage.setItem("smoke-default-appearance", JSON.stringify((' + currentStyles + ')()))');
-    await evaluate(control(sizeInput(16)) + '.click()');
+    await change('select[name="fontSize"]', 16);
     await checkSettingsLayout(window, evaluate, waitFor, 16);
-    await evaluate(control(sizeInput(12)) + '.click()');
+    await change('select[name="fontSize"]', 20);
+    await checkSettingsLayout(window, evaluate, waitFor, 20);
+    await change('select[name="fontSize"]', 12);
     await waitFor('getComputedStyle(' + root + ').fontSize === "12px"');
     const navigationSize = 'parseFloat(getComputedStyle(document.querySelector(".library-link")).fontSize)';
     const small = await evaluate(navigationSize);
@@ -87,8 +89,8 @@ export async function checkAppearance(window, evaluate, waitFor, phase) {
     await change('select[name="fontFamily"]', 'manrope');
     await verifyFont('Inventory Manrope');
     await change('select[name="fontFamily"]', 'harry-potter');
-    await evaluate(control(sizeInput(16)) + '.click()');
-    await waitFor('getComputedStyle(' + root + ').fontSize === "16px"');
+    await change('select[name="fontSize"]', customized.fontSize);
+    await waitFor('getComputedStyle(' + root + ').fontSize === "20px"');
     assert.ok(await evaluate(navigationSize) > small, 'Размер текста изменился в боковом меню');
     await change('input[name="secondaryColor"]', customized.secondaryColor);
     await waitFor('getComputedStyle(' + root + ').backgroundColor !== JSON.parse(localStorage.getItem("smoke-default-appearance")).background');
@@ -96,13 +98,13 @@ export async function checkAppearance(window, evaluate, waitFor, phase) {
     await checkAccent('#000000', 'rgb(255, 255, 255)', 'rgb(0, 0, 0)');
   }
 
-  await waitFor(fonts + '?.value === "harry-potter" && ' + control(sizeInput(16)) + '?.checked');
+  await waitFor(fonts + '?.value === "harry-potter" && ' + sizes + '?.value === "20"');
   await verifyFont('Inventory Wizard');
   assert.deepEqual(await evaluate('window.inventory.getAppearance()'), customized);
-  if (phase === 'appearance') await checkSettingsLayout(window, evaluate, waitFor, 16);
+  if (phase === 'appearance') await checkSettingsLayout(window, evaluate, waitFor, 20);
   if (phase === 'appearanceRestart') {
     await evaluate(reset + '.click()');
-    await waitFor(fonts + '.value === "system" && ' + control(sizeInput(14)) + '.checked');
+    await waitFor(fonts + '.value === "system" && ' + sizes + '.value === "14"');
     await waitFor('!document.documentElement.hasAttribute("data-custom-primary") && !document.documentElement.hasAttribute("data-custom-secondary")');
     // Vue updates the controls before Chromium paints the restored theme and SQLite finishes saving.
     await waitFor('!document.querySelector(".settings-status")');

@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 
 const sourceName = 'Стенды';
 const copyName = sourceName + ' (копия)';
+const fullCopyName = sourceName + ' (копия 2)';
 const q = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
 
 export async function checkCopySection(evaluate, waitFor, phase) {
   const copyButton = q('[data-action="copy-section"]');
   const nameInput = q('dialog[open] input[name=sectionName]');
   const collectionInput = q('dialog[open] select[name=collectionId]');
+  const includeRecords = q('dialog[open] input[name=includeRecords]');
   async function open(id, name) {
     await evaluate("location.hash = '#/sections/' + " + id);
     await waitFor(q('main h1') + '?.textContent === ' + JSON.stringify(name));
@@ -27,11 +29,13 @@ export async function checkCopySection(evaluate, waitFor, phase) {
         { label: 'Проверка', type: 'date' },
       ] });
       await api.saveRecord({ tableId: table.id, values: {f_1: 'Занят'} });
+      await api.saveRecord({ tableId: table.id, values: {f_1: 'Свободен', f_2: '2026-10-19'} });
       return table;
     })()`);
     await open(source.id, sourceName);
     await startCopy();
     assert.equal(await evaluate(nameInput + '.value'), copyName);
+    assert.equal(await evaluate(includeRecords + '.checked'), false);
     assert.equal(await evaluate(collectionInput + '.selectedOptions[0].textContent'), 'Лаборатория');
     await evaluate(q('dialog[open] .sheet-close') + '.click()');
     await waitFor('!' + nameInput);
@@ -55,20 +59,37 @@ export async function checkCopySection(evaluate, waitFor, phase) {
     await evaluate(q('dialog[open] [data-action="save-section"]') + '.click()');
     await waitFor(q('main [data-sort-key=f_2]') + '?.textContent.includes("Проверка филиала")');
     await open(source.id, sourceName);
+    await evaluate(q('main [data-sort-key=f_1]') + '.click()');
+    await waitFor(q('th[aria-sort=ascending] [data-sort-key=f_1]') + ' !== null');
+    await evaluate('window.inventory.setColumnWidth({tableId:' + source.id + ', fieldKey:"f_1", width:190})');
+    await evaluate('(() => {const input=' + q('input[name=query]') + '; input.value="Занят"; input.dispatchEvent(new Event("input", {bubbles:true}));})()');
+    await waitFor("document.querySelectorAll('.record-grid tbody tr').length === 1 && document.querySelector('.record-grid tbody td')?.textContent === 'Занят'");
     await startCopy();
-    assert.equal(await evaluate(nameInput + '.value'), sourceName + ' (копия 2)');
-    await evaluate(q('dialog[open] .sheet-close') + '.click()');
-    await waitFor('!' + nameInput);
+    assert.equal(await evaluate(nameInput + '.value'), fullCopyName);
+    await evaluate(includeRecords + '.click()');
+    await evaluate(q('[data-action="confirm-copy-section"]') + '.click()');
+    await waitFor(q('main h1') + '?.textContent === ' + JSON.stringify(fullCopyName));
   }
   const tables = await evaluate('window.inventory.listTables()');
   const original = tables.find(t => t.name === sourceName);
   const copy = tables.find(t => t.name === copyName);
+  const fullCopy = tables.find(t => t.name === fullCopyName);
+  assert.deepEqual(fullCopy.fields, original.fields);
   assert.ok(copy && original && copy.id !== original.id);
   assert.equal(original.fields[1].label, 'Проверка');
   assert.deepEqual(copy.fields, [original.fields[0], { ...original.fields[1], label: 'Проверка филиала' }]);
   const target = (await evaluate('window.inventory.listCollections()')).find(c => c.name === 'Филиал');
   assert.equal(copy.collectionId, target.id);
-  assert.equal((await evaluate('window.inventory.searchRecords({tableId:' + original.id + '})')).total, 1);
+  const records = table => evaluate('window.inventory.searchRecords({tableId:' + table.id + '})').then(result => result.rows);
+  const sourceRows = await records(original);
+  const copiedRows = await records(fullCopy);
+  assert.equal(copiedRows.length, 2);
+  assert.deepEqual(copiedRows.map(row => row.values), sourceRows.map(row => row.values));
+  assert.ok(copiedRows.every(row => sourceRows.every(source => source.id !== row.id)));
+  await open(fullCopy.id, fullCopyName);
+  await waitFor(q('th[aria-sort=ascending] [data-sort-key=f_1]') + ' !== null');
+  await waitFor(q('.record-grid col') + '?.style.width === "190px"');
+  await waitFor("document.querySelectorAll('.record-grid tbody tr').length === 2");
   await open(copy.id, copyName);
   await waitFor(q('.empty-section') + "?.textContent.includes('Записей пока нет')");
   await waitFor(q('main [data-sort-key=f_2]') + '?.textContent.includes("Проверка филиала")');

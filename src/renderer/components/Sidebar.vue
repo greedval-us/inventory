@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Archive, Info, LayoutGrid, PanelLeft, Settings } from 'lucide-vue-next';
+import { PanelLeft } from 'lucide-vue-next';
+import { useAppearanceStore } from '../stores/appearanceStore.js';
+import DesignEmblem from '../appearance/DesignEmblem.vue';
+import DesignLandscape from '../appearance/DesignLandscape.vue';
+import DesignIcon from '../appearance/DesignIcon.vue';
 import { useRegistryStore } from '../stores/registryStore';
 import type { Collection, TableSchema } from '../registry/catalog';
 import CollectionEditor from '../registry/CollectionEditor.vue';
@@ -9,6 +13,7 @@ import { SectionEditor } from '../registry/asyncDialogs';
 import LibraryNavigation from './LibraryNavigation.vue';
 
 const registry = useRegistryStore();
+const appearance = useAppearanceStore();
 const route = useRoute();
 const router = useRouter();
 const sidebar = ref<HTMLElement>();
@@ -18,9 +23,9 @@ const creatingCollection = ref(false);
 const deletingSection = shallowRef<TableSchema | null>(null);
 const compact = window.matchMedia('(max-width: 760px)');
 const links = [
-  { name: 'settings', label: 'Настройки', icon: Settings },
-  { name: 'info', label: 'О приложении', icon: Info },
-];
+  { name: 'settings', label: 'Настройки' },
+  { name: 'info', label: 'О приложении' },
+] as const;
 
 function showAllRecords(event: MouseEvent) {
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || route.name !== 'home') return;
@@ -100,7 +105,7 @@ onBeforeUnmount(() => {
 <template>
   <aside ref="sidebar" class="sidebar" :class="{ 'menu-open': menuOpen }" @keydown="dismissOnEscape">
     <header class="sidebar-head">
-      <div class="brand"><span class="app-mark"><Archive :size="21" :stroke-width="1.85" aria-hidden="true" /></span><span>Inventory</span></div>
+      <div class="brand"><DesignEmblem class="app-mark" :design="appearance.appearance.designTheme" :size="33" /><span>Inventory</span></div>
       <button ref="menuButton" type="button" class="navigation-toggle icon-button" data-action="toggle-navigation"
         aria-label="Навигация" aria-controls="sidebar-nav" :aria-expanded="menuOpen" @click="toggleMenu">
         <PanelLeft :size="18" aria-hidden="true" />
@@ -108,12 +113,13 @@ onBeforeUnmount(() => {
     </header>
     <nav id="sidebar-nav" class="sidebar-nav" aria-label="Основная навигация">
       <RouterLink :to="{ name: 'home' }" class="nav-item library-link" @click="showAllRecords($event); closeMenu()">
-        <LayoutGrid :size="16" aria-hidden="true" /><span>Все разделы</span>
+        <DesignIcon name="library" /><span>Все разделы</span>
       </RouterLink>
       <LibraryNavigation @navigate="closeMenu" @create-collection="openCollectionEditor" @delete-section="requestDeletion" />
       <div class="nav-utilities">
+        <DesignLandscape v-if="appearance.appearance.designTheme !== 'standard'" class="sidebar-panorama" :design="appearance.appearance.designTheme" />
         <RouterLink v-for="link in links" :key="link.name" class="nav-item" :to="{ name: link.name }" @click="closeMenu">
-          <component :is="link.icon" :size="16" aria-hidden="true" /><span>{{ link.label }}</span>
+          <DesignIcon :name="link.name" /><span>{{ link.label }}</span>
         </RouterLink>
       </div>
     </nav>
@@ -132,11 +138,7 @@ onBeforeUnmount(() => {
 }
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 24px 17px 21px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 1.2857rem; font-weight: 670; letter-spacing: -.045em; line-height: 1; }
-.app-mark {
-  display: grid; place-items: center; width: 33px; height: 33px; color: white; border-radius: 10px;
-  background: linear-gradient(150deg, #71baff, #2479e5 56%, #215dc2);
-  box-shadow: inset 0 1px 1px #fff9, inset 0 -1px 1px #103d9855, 0 2px 4px #264c811e;
-}
+.app-mark { display: block; flex: none; }
 .sidebar-head .navigation-toggle { display: none; }
 .sidebar-nav { padding: 0 10px 12px; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .sidebar-nav :deep(.nav-item) {
@@ -152,12 +154,16 @@ onBeforeUnmount(() => {
 .sidebar-nav :deep(.nav-item:focus-visible) { outline-offset: -2px; }
 .nav-utilities { display: grid; gap: 1px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; }
 .nav-utilities svg { color: var(--muted); }
+.sidebar-panorama {
+  width: 100%; margin-bottom: 7px; border-radius: var(--design-frame-radius, 7px);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+@media (max-height: 620px), (max-width: 760px) { .sidebar-panorama { display: none; } }
 @media (max-width: 760px) {
   .sidebar { z-index: 8; border-inline-end: 0; border-bottom: 1px solid var(--line); }
   .sidebar-head { height: 100%; padding: 0 15px; justify-content: flex-start; gap: 12px; }
   .brand { gap: 8px; font-size: 1.0714rem; }
-  .app-mark { width: 25px; height: 25px; border-radius: 7px; }
-  .app-mark svg { width: 17px; height: 17px; }
+  .app-mark { width: 25px; height: 25px; }
   .sidebar-head .navigation-toggle { display: inline-flex; margin-inline-start: auto; }
   .sidebar-nav {
     display: none;

@@ -37,6 +37,19 @@ export const useRegistryStore = defineStore('registry', () => {
     });
   });
   let opening = 0;
+  let tablePreferences: Promise<unknown> | undefined;
+
+  function loadTablePreferences() {
+    return tablePreferences ??= Promise.all([loadSorts(), loadWidths()]).catch(cause => {
+      tablePreferences = undefined;
+      throw cause;
+    });
+  }
+
+  function refreshAfterCopy() {
+    tablePreferences = undefined;
+    return refreshTables(true);
+  }
 
   async function refreshAfterStructureChange(deletedTableId?: number) {
     const currentId = tableId.value;
@@ -69,7 +82,7 @@ export const useRegistryStore = defineStore('registry', () => {
     beginSearch(scope.query);
     visibility.showAllSections();
     try {
-      await Promise.all([refreshTables(), loadSorts(), loadWidths()]);
+      await Promise.all([refreshTables(), loadTablePreferences()]);
     } catch (cause) {
       if (current === opening) {
         error.value = errorMessage(cause, 'Не удалось загрузить настройки таблиц.');
@@ -106,6 +119,6 @@ export const useRegistryStore = defineStore('registry', () => {
   return {
     ...records, tables, collections, collectionId, tableId, ready, schemaError, refreshTables,
     ...visibility, scopedTables, fieldLabels, visibleSections, hiddenMatchCount,
-    refreshAfterStructureChange, openRegistry, sorts, sortError, sortBy, columnWidths, widthError, resizeColumn,
+    refreshAfterStructureChange, refreshAfterCopy, openRegistry, sorts, sortError, sortBy, columnWidths, widthError, resizeColumn,
   };
 });

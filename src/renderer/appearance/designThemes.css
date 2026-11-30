@@ -1,0 +1,254 @@
+/* Keep the same surface roles in every design so dialogs and lazy-loaded views
+   follow the current light, dark or system mode together with the registry. */
+:root:where([data-design="cyberpunk"]) {
+  --canvas: light-dark(#e6eeec, #0b1519);
+  --surface: light-dark(#f7fbf8, #142329);
+  --sidebar: light-dark(#c6dcda, #101e22);
+  --control: light-dark(#fcfffa, #1a2e33);
+  --text: light-dark(#102b31, #eff9ee);
+  --muted: light-dark(#415d61, #a7bfc0);
+  --line: light-dark(#abc3c1, #365257);
+  --accent: light-dark(#006570, #50e0d5);
+  --accent-ink: light-dark(#fff, #092d2c);
+  --tint: light-dark(#c9e9e3, #1d403f);
+  --nav-active-bg: light-dark(#b3ded6, #23413d);
+  --nav-active-text: light-dark(#104841, #b8fff1);
+  --design-trim: light-dark(#7d7205, #eddf53);
+  --design-frame-radius: 2px 13px 2px 2px;
+  --design-control-radius: 2px 6px 2px 2px;
+  --design-rule: linear-gradient(90deg, var(--accent) 0 37px, transparent 37px 41px,
+    var(--design-trim) 41px 53px, transparent 53px 57px, var(--line) 57px);
+  --design-edge: inset 0 1px var(--accent), 0 2px 0 var(--line);
+}
+
+:root:where([data-design="witcher"]) {
+  --canvas: light-dark(#e5e8df, #151c19);
+  --surface: light-dark(#f6f5ec, #212b25);
+  --sidebar: light-dark(#cdd5c8, #1b2620);
+  --control: light-dark(#faf9f1, #29342d);
+  --text: light-dark(#232d27, #f0ecdf);
+  --muted: light-dark(#505d51, #b5bbae);
+  --line: light-dark(#b5beb0, #465348);
+  --accent: light-dark(#335d47, #afc9a0);
+  --accent-ink: light-dark(#fff, #18291c);
+  --tint: light-dark(#dce5d5, #324234);
+  --nav-active-bg: light-dark(#dfe6d8, #354437);
+  --nav-active-text: light-dark(#284331, #e2ecd7);
+  --design-trim: light-dark(#726543, #b6a57b);
+  --design-frame-radius: 3px;
+  --design-control-radius: 3px;
+  --design-rule: linear-gradient(90deg, var(--design-trim), var(--line) 25%, var(--design-trim) 96%, transparent);
+  --design-edge: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--line), 0 2px 3px rgb(23 36 25 / .13);
+}
+
+:root:where([data-design="sith"]) {
+  --canvas: light-dark(#eae6e8, #110f14);
+  --surface: light-dark(#faf6f5, #201b22);
+  --sidebar: light-dark(#dad2d5, #1a151d);
+  --control: light-dark(#fffafa, #2c242c);
+  --text: light-dark(#292129, #f8f1f2);
+  --muted: light-dark(#60545b, #c3b2b9);
+  --line: light-dark(#c4b4b9, #4e3b45);
+  --accent: light-dark(#981d36, #ff91a2);
+  --accent-ink: light-dark(#fff, #360c18);
+  --tint: light-dark(#f5dee2, #492632);
+  --nav-active-bg: light-dark(#edd4db, #44232f);
+  --nav-active-text: light-dark(#6d1831, #ffdae0);
+  --design-trim: light-dark(#ac223e, #ef455d);
+  --design-frame-radius: 0 0 10px 0;
+  --design-control-radius: 0 0 6px 0;
+  --design-rule: linear-gradient(90deg, var(--design-trim) 0 25%, var(--line) 25% 84%,
+    transparent 84% 85%, var(--line) 85% 91%, transparent 91% 92%, var(--line) 92%);
+  --design-edge: inset 2px 0 var(--design-trim), 0 2px 4px rgb(37 14 24 / .16);
+}
+
+:root:where([data-design="harry-potter"]) {
+  --canvas: light-dark(#efe3c9, #211a19);
+  --surface: light-dark(#fff6df, #302723);
+  --sidebar: light-dark(#e5d4b2, #2b211f);
+  --control: light-dark(#fffaf0, #3b3028);
+  --text: light-dark(#35271f, #f8ecd0);
+  --muted: light-dark(#665442, #c9b99e);
+  --line: light-dark(#c7b28e, #61503e);
+  --accent: light-dark(#812c3a, #e8bd77);
+  --accent-ink: light-dark(#fff6e6, #382217);
+  --tint: light-dark(#f2dcc4, #49372e);
+  --nav-active-bg: light-dark(#eedac0, #4a3530);
+  --nav-active-text: light-dark(#692934, #f3d7a6);
+  --design-trim: light-dark(#957132, #c7a466);
+  --design-frame-radius: 4px 8px 8px 4px;
+  --design-control-radius: 5px;
+  --design-rule: linear-gradient(90deg, var(--design-trim), var(--line) 60%, transparent);
+  --design-edge: inset 3px 0 var(--design-trim), 1px 2px 0 var(--line);
+}
+
+:root:where([data-design="mass-effect"]) {
+  --canvas: light-dark(#e2eaf0, #0d1723);
+  --surface: light-dark(#f5f9fc, #182939);
+  --sidebar: light-dark(#ccdbe5, #132332);
+  --control: light-dark(#fcfdff, #213546);
+  --text: light-dark(#1a3041, #eaf3f9);
+  --muted: light-dark(#465d70, #a6bfce);
+  --line: light-dark(#adc2d1, #385466);
+  --accent: light-dark(#125c81, #7ad8ee);
+  --accent-ink: light-dark(#fff, #092c3a);
+  --tint: light-dark(#d4e8f3, #204052);
+  --nav-active-bg: light-dark(#bed7e6, #254457);
+  --nav-active-text: light-dark(#143e56, #c8f4ff);
+  --design-trim: light-dark(#b63d37, #ed745a);
+  --design-frame-radius: 3px 16px 3px 3px;
+  --design-control-radius: 3px 8px 3px 3px;
+  --design-rule: linear-gradient(112deg, var(--accent) 0 45px, transparent 45px 49px,
+    var(--design-trim) 49px 57px, transparent 57px 59px, var(--line) 59px);
+  --design-edge: 0 2px 0 var(--line), 0 4px 8px rgb(10 34 56 / .08);
+}
+
+:root[data-design]:not([data-design="standard"]) :is(.registry-card, .preference-group, .panel, .record-dialog) {
+  border-radius: var(--design-frame-radius);
+  box-shadow: var(--design-edge);
+}
+:root[data-design]:not([data-design="standard"]) .record-dialog {
+  box-shadow: var(--design-edge), 0 18px 55px rgb(0 0 0 / .32);
+}
+:root[data-design]:not([data-design="standard"]) :is(.primary, .secondary, .registry-search, .registry-field,
+    .scope-filter summary, .global-search-link, .control input, .control select, .control textarea, .nav-item) {
+  border-radius: var(--design-control-radius);
+}
+:root[data-design]:not([data-design="standard"]) .sidebar-nav .nav-item[aria-current="page"] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+:root[data-design]:not([data-design="standard"]) :is(.registry-heading, .settings-header) { position: relative; }
+:root[data-design]:not([data-design="standard"]) :is(.registry-heading, .settings-header)::after {
+  content: ""; position: absolute; pointer-events: none; inset: auto 0 -5px; height: 2px; background: var(--design-rule);
+}
+:root[data-design]:not([data-design="standard"]) :is(.group-heading, .sheet-heading) {
+  background: linear-gradient(100deg, var(--tint), var(--surface) 72%);
+  border-start-start-radius: inherit; border-start-end-radius: inherit;
+}
+:root[data-design]:not([data-design="standard"]) .record-grid thead th {
+  background: color-mix(in srgb, var(--sidebar) 75%, var(--surface));
+  color: var(--text);
+}
+:root[data-design]:not([data-design="standard"]) .sheet-actions {
+  background: linear-gradient(var(--surface), var(--canvas));
+}
+:root[data-design]:not([data-design="standard"]) .folder-back,
+:root[data-design]:not([data-design="standard"]) .folder-back::before { background: var(--accent); }
+:root[data-design]:not([data-design="standard"]) .folder-paper {
+  background: var(--surface); box-shadow: 0 0 0 1px var(--line);
+}
+:root[data-design]:not([data-design="standard"]) .folder-paper::before {
+  background: var(--line); box-shadow: 0 5px var(--line);
+}
+:root[data-design]:not([data-design="standard"]) .folder-front {
+  border-radius: var(--design-frame-radius);
+  background: linear-gradient(155deg, var(--tint), color-mix(in srgb, var(--accent) 45%, var(--surface)));
+  box-shadow: inset 0 2px var(--design-trim), 0 2px 3px rgb(0 0 0 / .14);
+}
+
+/* Circuit tracks end at exposed solder pads along the top edge of the panel. */
+:root[data-design="cyberpunk"] .sidebar {
+  background:
+    radial-gradient(circle at right 22px top 20px, var(--accent) 2px, transparent 2.8px),
+    radial-gradient(circle at right 38px top 31px, var(--design-trim) 2px, transparent 2.8px),
+    linear-gradient(var(--accent), var(--accent)) right 22px top 8px / 1px 12px no-repeat,
+    linear-gradient(var(--design-trim), var(--design-trim)) right 38px top / 1px 31px no-repeat,
+    linear-gradient(135deg, var(--tint), var(--sidebar) 42%);
+}
+:root[data-design="cyberpunk"] .workspace {
+  background: radial-gradient(circle, color-mix(in srgb, var(--muted) 18%, transparent) .8px, transparent 1px) 0 0 / 18px 18px, var(--canvas);
+}
+:root[data-design="cyberpunk"] .registry-card, :root[data-design="cyberpunk"] .sheet-heading {
+  border-block-start-color: var(--accent);
+}
+:root[data-design="cyberpunk"]:not([data-custom-primary]) .primary {
+  color: #222617; border-color: var(--design-trim); background: #eadb4c; box-shadow: 2px 2px 0 var(--line);
+}
+:root[data-design="cyberpunk"] .group-icon { border: 1px solid var(--accent); border-radius: 1px 6px 1px 1px; }
+
+/* Hammered silver edges, rivets and the angular silhouette of a medallion. */
+:root[data-design="witcher"] .sidebar {
+  background:
+    repeating-linear-gradient(113deg, transparent 0 4px, rgb(98 115 96 / .06) 4px 5px),
+    linear-gradient(155deg, var(--sidebar), var(--canvas));
+}
+:root[data-design="witcher"] :is(.group-heading, .sheet-heading) {
+  background:
+    radial-gradient(circle at right 6px top 6px, var(--design-trim) 1px, transparent 1.8px),
+    linear-gradient(110deg, var(--tint), var(--surface) 65%);
+}
+:root[data-design="witcher"] .group-icon {
+  position: relative; border: 1px solid var(--design-trim); border-radius: 6px 6px 10px 10px;
+  background: linear-gradient(125deg, var(--control), var(--tint));
+}
+:root[data-design="witcher"] .group-icon::after {
+  content: ""; position: absolute; width: 4px; height: 4px; bottom: 1px;
+  transform: rotate(45deg); border-inline-end: 1px solid var(--design-trim); border-block-end: 1px solid var(--design-trim);
+}
+:root[data-design="witcher"] .primary { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .23), 0 2px 0 var(--line); }
+:root[data-design="witcher"] .registry-filters :is(.registry-field, .registry-search) { border-bottom-color: var(--design-trim); }
+
+/* Twin crimson blades crossing the machined faceplate. */
+:root[data-design="sith"] .sidebar {
+  background: linear-gradient(126deg, transparent 0 54%, var(--design-trim) 54% 55%, transparent 55% 61%,
+    var(--design-trim) 61% 62%, transparent 62%) top right / 100px 60px no-repeat,
+    linear-gradient(165deg, var(--sidebar) 30%, var(--canvas));
+}
+:root[data-design="sith"] .workspace {
+  background: linear-gradient(130deg, transparent 77%, color-mix(in srgb, var(--line) 28%, transparent) 77% 78%,
+    transparent 78% 82%, color-mix(in srgb, var(--line) 20%, transparent) 82% 86%, transparent 86%), var(--canvas);
+}
+:root[data-design="sith"] .sidebar-nav .nav-item[aria-current="page"] {
+  box-shadow: inset 3px 0 var(--design-trim), inset 0 -1px var(--line);
+}
+:root[data-design="sith"] .group-icon { border-radius: 0 0 7px 0; border-inline-start: 2px solid var(--design-trim); }
+:root[data-design="sith"]:not([data-custom-primary]) .primary {
+  color: #fff4f5; background: linear-gradient(120deg, #8c1c33, #6e1023);
+  border-color: var(--design-trim); box-shadow: inset 0 -2px #530b1a;
+}
+
+/* A cloth binding, gilt folio rules and pinprick stars. */
+:root[data-design="harry-potter"] .sidebar {
+  background: linear-gradient(90deg, var(--design-trim) 0 2px, transparent 2px 5px, var(--line) 5px 6px, transparent 6px),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgb(114 79 43 / .04) 3px 4px), var(--sidebar);
+}
+:root[data-design="harry-potter"] .workspace {
+  background: radial-gradient(ellipse at 85% 0, color-mix(in srgb, var(--design-trim) 12%, transparent), transparent 55%), var(--canvas);
+}
+:root[data-design="harry-potter"] :is(.registry-heading, .settings-header)::after {
+  height: 4px;
+  background: var(--design-rule) left top / 100% 1px no-repeat, var(--design-rule) left bottom / 72% 1px no-repeat;
+}
+:root[data-design="harry-potter"] .group-icon {
+  background: radial-gradient(circle at 77% 21%, var(--design-trim) 1.2px, transparent 1.8px), var(--tint);
+  border: 1px solid var(--design-trim); border-radius: 10px 10px 5px 5px;
+}
+:root[data-design="harry-potter"] .primary { box-shadow: inset 0 0 0 1px var(--design-trim), 0 2px 1px rgb(65 34 20 / .22); }
+:root[data-design="harry-potter"][data-font="system"] :is(h1, .sheet-heading h2) {
+  font-family: "Inventory Cormorant", Georgia, serif; font-weight: 700;
+}
+
+/* Flight-deck orbit plots and the hull's contrasting racing stripe. */
+:root[data-design="mass-effect"] .sidebar {
+  background:
+    radial-gradient(ellipse 125px 79px at 103% -6px, transparent 73%, var(--line) 74% 75%, transparent 76% 86%,
+      var(--line) 87% 88%, transparent 89%),
+    linear-gradient(155deg, var(--sidebar), var(--canvas));
+}
+:root[data-design="mass-effect"] .workspace {
+  background: radial-gradient(ellipse at top right, var(--tint), transparent 43%), var(--canvas);
+}
+:root[data-design="mass-effect"] :is(.group-heading, .sheet-heading) {
+  background: linear-gradient(108deg, transparent 35%, var(--design-trim) 36% 47%, transparent 48% 52%,
+    var(--line) 53% 62%, transparent 63%) right 9px top / 31px 5px no-repeat,
+    linear-gradient(108deg, var(--tint), var(--surface) 66%);
+}
+:root[data-design="mass-effect"] .group-icon { border-radius: 50%; border: 1px solid var(--accent); }
+:root[data-design="mass-effect"] .registry-filters :is(.registry-field, .registry-search) { border-top-color: var(--accent); }
+:root[data-design="mass-effect"] .primary { box-shadow: inset 0 -2px rgb(5 37 53 / .25), inset 0 1px rgb(255 255 255 / .28); }
+
+@media (forced-colors: active) {
+  :root[data-design]:not([data-design="standard"]) .sidebar-nav .nav-item[aria-current="page"] {
+    outline: 1px solid Highlight; outline-offset: -1px;
+  }
+}

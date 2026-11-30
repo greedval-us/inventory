@@ -19,9 +19,9 @@ module.exports = {
   afterPack: async context => {
     if (context.electronPlatformName === 'win32') {
       const { setWindowsVersion } = await import('./scripts/setWindowsVersion.mjs');
-      setWindowsVersion(context);
+      await setWindowsVersion(context);
     }
   },
-  win: { target: ['nsis', 'portable'], signAndEditExecutable: false },
+  win: { icon: 'packaging/icon.ico', target: ['nsis', 'portable'], signAndEditExecutable: false },
   nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true },
 };

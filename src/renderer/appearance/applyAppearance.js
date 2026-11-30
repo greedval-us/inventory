@@ -10,6 +10,10 @@ function luminance(channels) {
   return red * .2126 + green * .7152 + blue * .0722;
 }
 
+export function contrastingInk(background) {
+  return luminance(rgb(background)) > .179 ? '#000' : '#fff';
+}
+
 // The same accent is also used for small links and keyboard focus on tinted surfaces.
 function readableAccent(color, background, darkMode) {
   const backdrop = luminance(rgb(background));
@@ -34,7 +38,10 @@ function setPaletteColor(style, token, channels, hex) {
 }
 
 export function applyAppearance(root, preferences) {
-  const { fontSize, fontFamily, primaryColor, secondaryColor } = preferences;
+  const { fontSize, fontFamily, designTheme } = preferences;
+  const primaryColor = designTheme === 'standard' ? preferences.primaryColor : null;
+  const secondaryColor = designTheme === 'standard' ? preferences.secondaryColor : null;
+  root.dataset.design = designTheme;
   root.style.setProperty('--ui-font-size', fontSize + 'px');
   root.dataset.font = fontFamily;
   root.toggleAttribute('data-custom-primary', Boolean(primaryColor));
@@ -45,5 +52,5 @@ export function applyAppearance(root, preferences) {
   setPaletteColor(root.style, 'choice-secondary', secondary, secondaryColor);
   setPaletteColor(root.style, 'primary-light', primary && readableAccent(primary, '#c7ccd4', false));
   setPaletteColor(root.style, 'primary-dark', primary && readableAccent(primary, '#515662', true));
-  root.style.setProperty('--primary-ink', primary ? (luminance(primary) > .179 ? '#000' : '#fff') : '');
+  root.style.setProperty('--primary-ink', primary ? contrastingInk(primaryColor) : '');
 }

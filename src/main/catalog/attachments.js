@@ -17,6 +17,12 @@ export function listAttachments(db) {
   return db.prepare('SELECT id, name, size FROM catalog_attachments').all().map(file => ({ ...file }));
 }
 
+export function tableAttachments(db, tableId) {
+  return db.prepare(`SELECT a.id, a.name, a.size, a.record_id AS recordId, a.field_key AS fieldKey, a.position
+    FROM catalog_attachments a JOIN catalog_records r ON r.id = a.record_id
+    WHERE r.table_id = ? ORDER BY a.record_id, a.field_key, a.position`).all(tableId);
+}
+
 // Only previous values from this cell or files staged by the main process can be attached.
 // Descriptions from the renderer are never used as filenames or authoritative metadata.
 export function attachmentValues(db, field, raw, previous, owner, resolveStaged) {

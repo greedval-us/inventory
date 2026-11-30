@@ -5,7 +5,9 @@ import { rowsForUpdate } from './storedRows.js';
 import { CatalogError } from '../../shared/catalogError.js';
 import { updateAttachmentFields } from './attachments.js';
 
-const SQL_TYPES = { text: 'TEXT', date: 'TEXT', datetime: 'TEXT', month: 'TEXT', select: 'TEXT', number: 'REAL', checkbox: 'INTEGER' };
+const SQL_TYPES = {
+  text: 'TEXT', date: 'TEXT', datetime: 'TEXT', month: 'TEXT', select: 'TEXT', number: 'REAL', checkbox: 'INTEGER', color: 'TEXT',
+};
 
 export function physicalName(id) {
   return `inventory_${positiveId(id)}`;

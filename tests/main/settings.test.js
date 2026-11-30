@@ -17,10 +17,19 @@ test('сохраняет тему и оформление в профиле и �
     assert.equal(first.settings.getTheme(), 'system');
     assert.equal(first.settings.setTheme('dark'), 'dark');
     assert.deepEqual(first.settings.getAppearance(), DEFAULT_APPEARANCE);
-    const appearance = { fontSize: 16, fontFamily: 'harry-potter', primaryColor: '#9a4411', secondaryColor: null };
-    assert.deepEqual(first.settings.setAppearance({ ...appearance, primaryColor: '#9A4411' }), appearance);
-    for (const patch of [{ fontSize: 11 }, { fontSize: 17 }, { fontSize: 13.5 }, { fontFamily: 'other' },
-      { primaryColor: 'red' }, { secondaryColor: '#fff' }, { custom: true }]) {
+    const appearance = { designTheme: 'mass-effect', fontSize: 20, fontFamily: 'harry-potter', primaryColor: '#9a4411', secondaryColor: null };
+    for (const designTheme of ['standard', 'cyberpunk', 'witcher', 'sith', 'harry-potter', 'mass-effect']) {
+      assert.equal(first.settings.setAppearance({ ...appearance, designTheme }).designTheme, designTheme);
+      assert.equal(first.settings.getTheme(), 'dark');
+    }
+    for (let fontSize = 12; fontSize <= 20; fontSize++) {
+      const saved = first.settings.setAppearance({ ...appearance, fontSize, primaryColor: '#9A4411' });
+      assert.deepEqual(saved, { ...appearance, fontSize });
+      assert.deepEqual(first.settings.getAppearance(), saved);
+    }
+    for (const patch of [{ fontSize: 11 }, { fontSize: 21 }, { fontSize: 19.5 }, { fontSize: '20' }, { fontFamily: 'other' },
+      { primaryColor: 'red' }, { secondaryColor: '#fff' }, { custom: true }, { designTheme: 'dark' },
+      { designTheme: null }, { designTheme: 'constructor' }]) {
       assert.throws(() => first.settings.setAppearance({ ...appearance, ...patch }), TypeError);
     }
     assert.throws(() => first.settings.setTheme('unknown'));
@@ -34,14 +43,35 @@ test('сохраняет тему и оформление в профиле и �
   try {
     assert.equal(second.settings.getTheme(), 'dark');
     assert.deepEqual(second.settings.getAppearance(), {
-      fontSize: 16, fontFamily: 'harry-potter', primaryColor: '#9a4411', secondaryColor: null,
+      designTheme: 'mass-effect', fontSize: 20, fontFamily: 'harry-potter', primaryColor: '#9a4411', secondaryColor: null,
     });
     second.settings.setAppearance(DEFAULT_APPEARANCE);
     assert.deepEqual(second.settings.getAppearance(), DEFAULT_APPEARANCE);
+    assert.equal(second.settings.getAppearance().designTheme, 'standard');
     assert.equal(second.settings.getTheme(), 'dark');
   } finally {
     second.close();
   }
+});
+
+test('оформление из старой базы сохраняет шрифт и цвета в стандартном дизайне', t => {
+  const userData = mkdtempSync(join(tmpdir(), 'inventory-old-appearance-'));
+  t.after(() => rmSync(userData, { recursive: true, force: true }));
+  const options = { userData, name: 'Inventory', version: '1' };
+  const original = createApplicationServices(options);
+  const legacy = { fontSize: 18, fontFamily: 'manrope', primaryColor: '#12abef', secondaryColor: '#ada123' };
+  original.settings.setTheme('light');
+  const path = original.info.databasePath;
+  original.close();
+  const db = new DatabaseSync(path);
+  try {
+    db.prepare("INSERT INTO app_settings(key, value) VALUES('appearance', ?)").run(JSON.stringify(legacy));
+  } finally { db.close(); }
+  const reopened = createApplicationServices(options);
+  try {
+    assert.equal(reopened.settings.getTheme(), 'light');
+    assert.deepEqual(reopened.settings.getAppearance(), { ...legacy, designTheme: 'standard' });
+  } finally { reopened.close(); }
 });
 
 test('миграция отклоняет чужую базу и сохраняет её схему', () => {

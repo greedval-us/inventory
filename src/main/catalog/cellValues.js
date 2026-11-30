@@ -1,5 +1,6 @@
 import { CatalogError } from '../../shared/catalogError.js';
 import { formatCellValue, normalizeLabel } from '../../shared/catalogFields.js';
+import { normalizeHexColor } from '../../shared/colors.js';
 
 function parseDate(value) {
   if (value instanceof Date && Number.isFinite(value.getTime())) {
@@ -37,6 +38,11 @@ export function cellValue(field, raw) {
     case 'text':
       if (['string', 'boolean', 'number'].includes(typeof raw)) return String(raw);
       break;
+    case 'color': {
+      const color = normalizeHexColor(value);
+      if (color !== null) return color;
+      throw new CatalogError(`Укажите цвет в формате #RRGGBB в столбце «${field.label}».`);
+    }
     case 'date': {
       const date = parseDate(value);
       if (date !== null) return date;

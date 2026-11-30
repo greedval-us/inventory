@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -31,6 +34,94 @@ function setup(app) {
   const table = app.catalog.createTable({ name: 'Техника', fields: [{ type: 'files', fileKind: 'image', label: 'Фото' }] });
   return { tableId: table.id, fieldKey: table.fields[0].key };
 }
+
+test('полная копия создаёт независимые файлы и откатывает незаконченный перенос', async t => {
+  const { root, start } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const file = join(root, 'кадр.png');
+  const photos = [];
+  for (const contents of ['первый', 'второй']) {
+    writeFileSync(file, contents);
+    photos.push(...await app.attachments.stage(owner, [file]));
+  }
+  const original = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: photos } });
+  const request = { sourceId: owner.tableId, name: 'Архив', includeRecords: true };
+  const storage = app.attachments.location().folder;
+  const missing = join(storage, photos[1].id + '.blob');
+  renameSync(missing, missing + '.backup');
+  const before = readdirSync(storage).sort();
+  await assert.rejects(app.catalog.copyTableStructure({ ...request, name: 'техника' }), /уже существует/);
+  await assert.rejects(app.catalog.copyTableStructure({ ...request, collectionId: 999 }), /Коллекция не найдена/);
+  await assert.rejects(app.catalog.copyTableStructure(request), /Файл вложения отсутствует/);
+  assert.deepEqual(readdirSync(storage).sort(), before);
+  assert.equal(app.catalog.listTables().length, 1);
+  renameSync(missing + '.backup', missing);
+  const copy = await app.catalog.copyTableStructure(request);
+  const [record] = app.catalog.searchRecords({ tableId: copy.id, query: 'кадр' }).rows;
+  assert.notEqual(record.id, original.id);
+  assert.deepEqual(record.values.f_1.map(({ name, size }) => ({ name, size })), photos.map(({ name, size }) => ({ name, size })));
+  assert.ok(record.values.f_1.every(file => !photos.some(photo => photo.id === file.id)));
+  app.catalog.deleteTable({ id: owner.tableId });
+  const data = record.values.f_1.map(({ id }) => {
+    const { path } = app.attachments.photoSource({ tableId: copy.id, fieldKey: 'f_1', recordId: record.id, id });
+    return readFileSync(path, 'utf8');
+  });
+  assert.deepEqual(data, ['первый', 'второй']);
+  app.catalog.deleteTable({ id: copy.id });
+  assert.deepEqual(readdirSync(storage), ['.inventory-storage.json']);
+});
+
+test('изменение вложений во время полной копии отменяет её без оставшихся файлов', async t => {
+  const { root, start } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const path = join(root, 'кадр.png');
+  writeFileSync(path, 'данные');
+  const [photo] = await app.attachments.stage(owner, [path]);
+  const row = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [photo] } });
+  const [added] = await app.attachments.stage({ ...owner, recordId: row.id }, [path]);
+  const request = { sourceId: owner.tableId, name: 'Архив', includeRecords: true };
+  const copying = app.catalog.copyTableStructure(request);
+  app.catalog.saveRecord({ tableId: owner.tableId, id: row.id, values: { f_1: [photo, added] } });
+  await assert.rejects(copying, /Вложения раздела изменились/);
+  assert.equal(app.catalog.listTables().length, 1);
+  assert.deepEqual(readdirSync(app.attachments.location().folder).sort(),
+    ['.inventory-storage.json', photo.id + '.blob', added.id + '.blob'].sort());
+  const copy = await app.catalog.copyTableStructure(request);
+  assert.equal(app.catalog.searchRecords({ tableId: copy.id }).rows[0].values.f_1.length, 2);
+});
+
+test('если Windows удерживает файл неудачной копии, её маркер остаётся для восстановления', async t => {
+  const { root, start } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const path = join(root, 'кадр.png');
+  writeFileSync(path, 'данные');
+  const [photo] = await app.attachments.stage(owner, [path]);
+  app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [photo] } });
+  const storage = app.attachments.location().folder;
+  let locked;
+  const unlink = fs.unlinkSync;
+  try {
+    t.mock.method(fsPromises, 'open', async file => {
+      locked = file;
+      throw Object.assign(new Error('locked'), { code: 'EBUSY' });
+    });
+    t.mock.method(fs, 'unlinkSync', file => {
+      if (file === locked) throw Object.assign(new Error('locked'), { code: 'EBUSY' });
+      return unlink(file);
+    });
+    syncBuiltinESMExports();
+    await assert.rejects(app.catalog.copyTableStructure({ sourceId: owner.tableId, name: 'Архив', includeRecords: true }), CatalogError);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.equal(app.catalog.listTables().length, 1);
+  assert.ok(existsSync(locked));
+  assert.ok(existsSync(join(storage, 'draft-' + process.pid + '-' + basename(locked, '.blob'))));
+});
 
 test('просмотр принадлежит фото-полю и записи, включая несохранённые вложения', async t => {
   const { root, start } = fixture(t);

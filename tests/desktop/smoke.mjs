@@ -13,6 +13,7 @@ import { checkFieldSettings } from './fieldSettings.mjs';
 import { checkTypeConversion } from './typeConversion.mjs';
 import { checkSorting } from './sorting.mjs';
 import { checkAppearance } from './appearance.mjs';
+import { checkDesignThemes } from './designThemes.mjs';
 import { checkColumnWidths } from './columnWidths.mjs';
 import { checkCopySection } from './copySection.mjs';
 import { checkDatabaseLocation, databaseFiles, databasePhases } from './databaseLocation.mjs';
@@ -41,6 +42,10 @@ async function checkWindow(window) {
 
   await waitFor("Boolean(document.querySelector('a[href=\"#/settings\"]'))");
   assert.equal(await evaluate('typeof window.require'), 'undefined');
+  if (phase === 'initial') {
+    await waitFor("document.querySelector('.brand img')?.naturalWidth > 0");
+    assert.ok(await evaluate("document.querySelector('.brand img').currentSrc === document.querySelector('link[rel=icon]').href"));
+  }
   const databasePath = join(resolve(profile), 'data', 'inventory.sqlite');
   const info = await evaluate('window.inventory.getInfo()');
   assert.equal(info.name, 'Inventory');
@@ -73,6 +78,7 @@ async function checkWindow(window) {
   if (phase === 'copySection' || phase === 'copySectionRestart') return checkCopySection(evaluate, waitFor, phase);
   if (phase === 'widths' || phase === 'widthsRestart') return checkColumnWidths(window, evaluate, waitFor, phase);
   if (phase === 'appearance' || phase === 'appearanceRestart') return checkAppearance(window, evaluate, waitFor, phase);
+  if (phase === 'designThemes' || phase === 'designThemesRestart') return checkDesignThemes(window, evaluate, waitFor, phase);
   if (phase === 'fieldSettings') return checkFieldSettings(window, evaluate, waitFor);
   if (phase === 'typeConversion') return checkTypeConversion(window, evaluate, waitFor);
   if (phase === 'structure') {

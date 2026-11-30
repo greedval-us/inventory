@@ -36,6 +36,7 @@ export function createApplicationServices({ userData, name, version }) {
     attachments,
     catalog: {
       ...catalog,
+      copyTableStructure: input => input?.includeRecords === true ? attachments.copyTableWithRecords(input) : catalog.copyTableStructure(input),
       saveRecord: withCleanup(input => {
         const record = catalog.saveRecord(input);
         attachments.saved(record);

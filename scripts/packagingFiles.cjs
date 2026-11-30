@@ -2,7 +2,7 @@ function rendererFiles(from) {
   return {
     from,
     to: 'build/renderer',
-    filter: ['index.html', 'assets/*.{js,css}', 'fonts/*.ttf', 'fonts/*-{OFL,NOTICE}.txt'],
+    filter: ['index.html', 'inventory-icon.png', 'design-atlas.jpg', 'assets/*.{js,css}', 'fonts/*.ttf', 'fonts/*-{OFL,NOTICE}.txt'],
   };
 }
 

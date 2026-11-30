@@ -5,14 +5,15 @@ import type { useRegistryStore } from '../stores/registryStore';
 function measureTable(card: HTMLElement, total: number) {
   const grid = card.querySelector<HTMLElement>('.grid-scroll')!;
   const body = grid.querySelector('tbody')!;
-  const chrome = card.offsetHeight - grid.offsetHeight - (card.querySelector<HTMLElement>('.grid-footer')?.offsetHeight ?? 0);
+  const pagerHeight = card.querySelector<HTMLElement>('.grid-pagination')?.offsetHeight;
+  const chrome = card.offsetHeight - grid.offsetHeight - (pagerHeight ?? 0);
   const headings = grid.querySelector('thead')!.offsetHeight;
   const scrollbar = grid.offsetHeight - grid.clientHeight;
   return {
     total,
     fixedHeight: chrome + headings + scrollbar,
     rowHeight: Math.ceil(body.getBoundingClientRect().height / Math.max(1, body.rows.length)),
-    pagerHeight: card.querySelector<HTMLElement>('.grid-footer')?.offsetHeight ?? 32,
+    pagerHeight: pagerHeight ?? 32,
   };
 }
 

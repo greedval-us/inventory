@@ -19,6 +19,7 @@ try {
   for (const phase of [
     'initial', 'restart', 'layout', 'collections', 'structure', 'fieldSettings', 'typeConversion',
     'sorting', 'sortingRestart', 'sortingResetRestart', 'appearance', 'appearanceRestart',
+    'designThemes', 'designThemesRestart',
     'widths', 'widthsRestart', 'copySection', 'copySectionRestart',
     'databaseRelocate', 'databaseReopen', 'databaseRestored', 'excelExport', 'collectionFilter',
     'attachments', 'attachmentsRestart', 'photoPreview', 'excelImport',

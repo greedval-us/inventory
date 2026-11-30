@@ -6,6 +6,7 @@ import './style.css';
 import './appearance/scrollbars.css';
 import './registry/registry.css';
 import './registry/forms.css';
+import './appearance/designThemes.css';
 import { router } from './router/index.js';
 
 createApp(App).use(createPinia()).use(router).mount('#app');

@@ -115,8 +115,18 @@ export async function checkLayout(window, evaluate, waitFor) {
   const firstCell = "document.querySelector('tbody tr td')?.textContent.trim()";
   await waitFor(firstCell + " === 'Позиция 30' && document.querySelectorAll('tbody tr').length < 30");
   await waitFor(reachable(next + ':enabled'));
+  const pageBar = "document.querySelector('.registry-card nav[aria-label]')";
+  assert.ok(await evaluate(`(() => {
+    const bar = ${pageBar};
+    const grid = document.querySelector('.grid-scroll');
+    return bar?.nextElementSibling === grid && bar.getBoundingClientRect().bottom <= grid.getBoundingClientRect().top + 1;
+  })()`), 'The page controls should appear directly above the table');
+  const pageRange = pageBar + ".querySelector('[aria-live]').textContent.trim()";
+  const pageRows = await evaluate("document.querySelectorAll('tbody tr').length");
+  assert.equal(await evaluate(pageRange), `1–${pageRows} из 30`);
   await click(next);
   await waitFor(firstCell + "?.startsWith('Позиция ') && " + firstCell + " !== 'Позиция 30'");
+  assert.equal(await evaluate(pageRange), `${pageRows + 1}–${Math.min(30, pageRows * 2)} из 30`);
   await waitFor(reachable(previous + ':enabled'));
   await click(previous);
   await waitFor(firstCell + " === 'Позиция 30'");

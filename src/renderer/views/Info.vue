@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { Archive } from 'lucide-vue-next';
+import DesignEmblem from '../appearance/DesignEmblem.vue';
+import { useAppearanceStore } from '../stores/appearanceStore.js';
 import InfoState from '../components/InfoState.vue';
+const appearance = useAppearanceStore();
 </script>
 
 <template>
@@ -9,7 +12,8 @@ import InfoState from '../components/InfoState.vue';
     <div class="preference-group info-pane">
       <InfoState v-slot="{ info }">
         <div class="product-heading">
-          <span class="product-mark" aria-hidden="true"><Archive :size="24" :stroke-width="1.75" /></span>
+          <span v-if="appearance.appearance.designTheme === 'standard'" class="product-mark" aria-hidden="true"><Archive :size="24" :stroke-width="1.75" /></span>
+          <DesignEmblem v-else :design="appearance.appearance.designTheme" :size="42" />
           <h2>{{ info.name }}</h2>
         </div>
         <dl>

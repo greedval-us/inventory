@@ -14,13 +14,9 @@ export function useTableSorts(tables: Ref<TableSchema[]>) {
   const sorts = shallowRef<Sorts>({});
   const sortError = ref<{ tableId: number; message: string } | null>(null);
   const pending = new Map<number, PendingSort>();
-  let initialLoad: Promise<void> | undefined;
 
-  function loadSorts(): Promise<void> {
-    return initialLoad ??= Promise.resolve()
-      .then(() => getDesktopApi().listTableSorts())
-      .then((saved: Sorts) => { sorts.value = saved; })
-      .catch(cause => { initialLoad = undefined; throw cause; });
+  async function loadSorts() {
+    sorts.value = await getDesktopApi().listTableSorts();
   }
 
   function hasField(id: number, key: string) {

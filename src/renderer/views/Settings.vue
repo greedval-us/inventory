@@ -19,7 +19,7 @@ const customized = computed(() => Object.entries(DEFAULT_APPEARANCE).some(
       <h1>Настройки</h1>
       <button type="button" class="secondary" data-action="reset-appearance"
         :disabled="!appearance.ready || !customized" @click="appearance.resetAppearance()">
-        <RotateCcw :size="14" aria-hidden="true" />Сбросить шрифт и цвета
+        <RotateCcw :size="14" aria-hidden="true" />Сбросить оформление
       </button>
     </header>
     <div v-if="appearance.error" class="settings-feedback">
@@ -29,7 +29,7 @@ const customized = computed(() => Object.entries(DEFAULT_APPEARANCE).some(
     <div class="settings-grid">
       <div class="preference-group"><AppearanceTheme /></div>
       <div class="preference-group"><AppearanceTypography /></div>
-      <div class="preference-group"><AppearanceColors /></div>
+      <div v-if="appearance.appearance.designTheme === 'standard'" class="preference-group"><AppearanceColors /></div>
       <DatabaseSettings />
     </div>
     <span v-if="!appearance.error && (!appearance.ready || appearance.saving)" role="status" class="settings-status">

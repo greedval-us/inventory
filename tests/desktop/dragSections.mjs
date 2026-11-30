@@ -1,16 +1,30 @@
 import assert from 'node:assert/strict';
 
-async function createDragFixture() {
+const sectionName = 'Периферия и комплектующие для рабочих мест и оборудования переговорных комнат';
+
+async function createDragFixture(sectionName) {
   const api = window.inventory;
-  const table = await api.createTable({ name: 'Периферия', fields: [{ label: 'Артикул', type: 'text' }] });
+  const table = await api.createTable({ name: sectionName, fields: [{ label: 'Артикул', type: 'text' }] });
   await api.saveRecord({ tableId: table.id, values: { [table.fields[0].key]: 'Клавиатура-47503' } });
   const from = await api.saveCollection({ name: 'В работе', tableIds: [table.id] });
   const to = await api.saveCollection({ name: 'В резерве', tableIds: [] });
   return { tableId: table.id, fromId: from.id, toId: to.id };
 }
 
+function measureSectionLink(sourceSelector) {
+  const link = document.querySelector(sourceSelector);
+  const label = link.querySelector('span');
+  const tree = link.closest('.library-tree');
+  return {
+    title: link.title,
+    ellipsis: getComputedStyle(label).textOverflow,
+    label: [label.clientWidth, label.scrollWidth],
+    tree: [tree.clientWidth, tree.scrollWidth],
+  };
+}
+
 // Dispatch Chromium DragEvents with a single transfer, as in one pointer gesture.
-async function performDrop(sourceSelector, targetSelector, external) {
+async function performDrop(sourceSelector, targetSelector, external, measureHover) {
   const source = document.querySelector(sourceSelector);
   const transfer = new DataTransfer();
   const event = name => new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer: transfer });
@@ -24,15 +38,17 @@ async function performDrop(sourceSelector, targetSelector, external) {
   if (!target) throw new Error('Не найдена область переноса ' + targetSelector);
   const over = event('dragover');
   target.dispatchEvent(over);
+  await Promise.resolve();
+  const hover = measureHover?.(sourceSelector);
   target.dispatchEvent(event('drop'));
   if (!external) source.dispatchEvent(event('dragend'));
-  return over.defaultPrevented;
+  return { accepted: over.defaultPrevented, hover };
 }
 
 export async function checkDragSections(window, evaluate, waitFor) {
   window.setContentSize(1060, 720);
   await waitFor('innerWidth > 1000');
-  const { tableId, fromId, toId } = await evaluate('(' + createDragFixture.toString() + ')()');
+  const { tableId, fromId, toId } = await evaluate(`(${createDragFixture})(${JSON.stringify(sectionName)})`);
   const source = 'nav [data-drag-section="' + tableId + '"]';
   const collection = id => 'nav [data-drop-collection="' + id + '"]';
   const inCollection = id => collection(id) + ' [data-drag-section="' + tableId + '"]';
@@ -43,11 +59,21 @@ export async function checkDragSections(window, evaluate, waitFor) {
     await visible(selector);
     await evaluate(element(selector) + '.click()');
   }
-  async function drop(target, external = false) {
+  async function drop(target, external = false, measureHover = false) {
     await waitFor(element(source) + '?.draggable');
     const args = [source, target, external].map(value => JSON.stringify(value)).join(',');
-    const accepted = await evaluate('(' + performDrop.toString() + ')(' + args + ')');
+    const { accepted, hover } = await evaluate(`(${performDrop})(${args},${measureHover ? measureSectionLink : 'undefined'})`);
     assert.equal(accepted, !external, 'Принимается только перенос своего раздела');
+    return hover;
+  }
+  function measure() {
+    return evaluate(`(${measureSectionLink})(${JSON.stringify(source)})`);
+  }
+  function assertTruncation({ title, ellipsis, label, tree }, state) {
+    assert.equal(title, sectionName, state);
+    assert.ok(tree[1] <= tree[0] + 1, `${state}: ширина дерева ${tree[0]}, ширина содержимого ${tree[1]}`);
+    assert.equal(ellipsis, 'ellipsis', state);
+    assert.ok(label[1] > label[0], `${state}: ширина подписи ${label[0]}, ширина текста ${label[1]}`);
   }
   async function findRecord() {
     await visible('main input[name=query]');
@@ -71,16 +97,29 @@ export async function checkDragSections(window, evaluate, waitFor) {
   await click(collection(toId) + ' [data-action=open-collection]');
   await findRecord();
 
-  await drop('nav [data-action=ungroup-dragged-section]');
+  const grouped = await measure();
+  const hover = await drop('nav [data-action=ungroup-dragged-section]', false, true);
   await waitFor(element(source) + ' && !' + element(inCollection(toId)));
   await waitFor('!' + element(group));
+  assertTruncation(grouped, 'В коллекции');
+  assertTruncation(hover, 'Над областью «Без коллекции»');
+  assertTruncation(await measure(), 'Без коллекции');
+
+  window.setContentSize(640, 480);
+  await waitFor('innerWidth <= 760');
+  await click('[data-action=toggle-navigation]');
+  await visible(source);
+  assertTruncation(await measure(), 'Без коллекции в компактном меню');
+  window.setContentSize(1060, 720);
+  await waitFor('innerWidth > 1000');
+
   await click('nav a[href="#/"]');
   await findRecord();
   await click(source);
-  await waitFor(element('main h1') + "?.textContent === 'Периферия'");
+  await waitFor(element('main h1') + '?.textContent === ' + JSON.stringify(sectionName));
 
   await drop('nav [data-action=delete-dragged-section]');
-  await waitFor(element('dialog .confirm-message') + "?.textContent.includes('Периферия')");
+  await waitFor(element('dialog .confirm-message') + '?.textContent.includes(' + JSON.stringify(sectionName) + ')');
   await click('dialog [data-action=cancel-delete]');
   await waitFor('!document.querySelector("dialog[open]")');
   await visible(source);

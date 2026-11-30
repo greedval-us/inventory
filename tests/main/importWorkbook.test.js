@@ -27,9 +27,9 @@ async function bookFor(t, fill) {
 test('импорт собственных выгрузок сохраняет значения и сопоставляет поля по позиции', async t => {
   const source = [field('код', 'text'), field('поле', 'number'), field('день', 'date'),
     field('месяц', 'month'), field('время', 'datetime'), field('тип', 'select'),
-    field('флаг', 'checkbox'), field('файл', 'files')];
+    field('флаг', 'checkbox'), field('файл', 'files'), field('цвет', 'color')];
   const data = { код: '0\u0000245', поле: 1234567890123456, день: '1879-12-31', месяц: '2026-12',
-    время: '2024-03-31T02:30', тип: 'Сдано', флаг: false, файл: [] };
+    время: '2024-03-31T02:30', тип: 'Сдано', флаг: false, файл: [], цвет: '#00ab85' };
   const path = await pathFor(t);
   await writeWorkbook([{ name: 'Накладные', fields: source, rows: [{ values: data }] }], path);
   const book = await readImportBook(path);
@@ -40,7 +40,7 @@ test('импорт собственных выгрузок сохраняет з
   assert.equal(check.issueCount, 0, JSON.stringify(check.issues));
   assert.deepEqual(check.rows, [Object.fromEntries(target.map((f, i) => [f.key, data[source[i].key]]))]);
   assert.deepEqual(check.sourceHeaders, source.map(f => f.label));
-  assert.deepEqual(check.preview, [['0\u0000245', '1234567890123456', '31.12.1879', '12.2026', '31.03.2024 02:30', 'Сдано', 'Нет', '']]);
+  assert.deepEqual(check.preview, [['0\u0000245', '1234567890123456', '31.12.1879', '12.2026', '31.03.2024 02:30', 'Сдано', 'Нет', '', '#00ab85']]);
   assert.throws(() => book.inspect('Несуществующий', true, target), CatalogError);
 });
 
@@ -101,6 +101,19 @@ test('вариант списка для числового кода соотв�
   });
   const report = book.inspect('Данные', false, [field('код', 'select', { options: ['42', '0042'] })]);
   assert.deepEqual(report.rows, [{ код: '0042' }]);
+});
+
+test('импорт допускает пустой цвет строки и указывает ячейку с неверным кодом', async t => {
+  const book = await bookFor(t, sheet => {
+    sheet.addRow(['Предмет', 'Цвет строки']);
+    sheet.addRow(['Стул', '#00AB85']);
+    sheet.addRow(['Стол']);
+    sheet.addRow(['Шкаф', 'зелёный']);
+  });
+  const report = book.inspect('Данные', true, [field('предмет', 'text'), field('цвет', 'color')]);
+  assert.deepEqual(report.preview, [['Стул', '#00ab85'], ['Стол', '']]);
+  assert.deepEqual(report.issues.map(issue => issue.cell), ['B4']);
+  assert.match(report.issues[0].message, /#RRGGBB/);
 });
 
 test('ошибки Excel, отсутствующие результаты формул и обязательные файлы блокируют весь лист', async t => {

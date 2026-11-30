@@ -5,6 +5,7 @@ import { defineFields, label, optionalText, positiveId } from './schema.js';
 import { previewStoredOptions } from './fieldConversion.js';
 import { requireCollection } from './collections.js';
 import { applyFieldChanges, createRecordTable, physicalName } from './tableStorage.js';
+import { copyTableData } from './copyTableData.js';
 
 const selectTable = 'SELECT id, name, description, fields, collection_id FROM catalog_tables';
 
@@ -54,12 +55,16 @@ function sectionNameKey(db, name, id = null) {
   return nameKey;
 }
 
-export function insertTable(db, definition) {
+function defineTable(db, definition) {
   const name = label(definition?.name, 'название раздела');
   const description = optionalText(definition.description, 'текст описания раздела');
   const { fields, lastFieldId } = defineFields(definition.fields);
   const nameKey = sectionNameKey(db, name);
   const collectionId = definition.collectionId == null ? null : requireCollection(db, definition.collectionId);
+  return { name, description, fields, lastFieldId, nameKey, collectionId };
+}
+
+function insertDefinedTable(db, { name, description, fields, lastFieldId, nameKey, collectionId }) {
   const { id } = db.prepare('UPDATE catalog_table_sequence SET last_id = last_id + 1 WHERE singleton = 1 RETURNING last_id AS id').get();
   db.prepare('INSERT INTO catalog_tables(id, name, name_key, description, fields, collection_id, last_field_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(id, name, nameKey, description, JSON.stringify(fields), collectionId, lastFieldId);
@@ -67,14 +72,29 @@ export function insertTable(db, definition) {
   return { id, name, description, fields, collectionId };
 }
 
-export function copyTableStructure(db, input) {
+export function insertTable(db, definition) {
+  return insertDefinedTable(db, defineTable(db, definition));
+}
+
+export function prepareTableCopy(db, input) {
   const source = getTable(db, input?.sourceId);
-  return insertTable(db, {
+  if (input.includeRecords !== undefined && typeof input.includeRecords !== 'boolean') {
+    throw new CatalogError('Выберите способ копирования раздела.');
+  }
+  const definition = defineTable(db, {
     name: input.name,
     description: input.description === undefined ? source.description : input.description,
     fields: source.fields,
     collectionId: input.collectionId === undefined ? source.collectionId : input.collectionId,
   });
+  return { source, definition };
+}
+
+export function copyTableStructure(db, input, getFileCopies) {
+  const { source, definition } = prepareTableCopy(db, input);
+  const copy = insertDefinedTable(db, definition);
+  if (input.includeRecords) copyTableData(db, source, copy, getFileCopies);
+  return copy;
 }
 
 export function updateTable(db, input) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Folder, FolderClosed, SearchX, SlidersHorizontal } from 'lucide-vue-next';
+import { FolderClosed, SearchX, SlidersHorizontal } from 'lucide-vue-next';
+import DesignIcon from '../appearance/DesignIcon.vue';
 import { useRegistryStore } from '../stores/registryStore';
 import type { RegistryRow } from './catalog';
 import RecordGrid from './RecordGrid.vue';
@@ -22,7 +23,7 @@ function recordCount(total: number) {
     <section v-for="group in store.visibleSections" :key="group.table.id" :data-section-id="group.table.id" class="registry-card"
       :aria-labelledby="'section-title-' + group.table.id">
       <header class="group-heading">
-        <span class="group-icon" aria-hidden="true"><Folder :size="16" /></span>
+        <span class="group-icon" aria-hidden="true"><DesignIcon name="section" /></span>
         <h2 :id="'section-title-' + group.table.id">
           <RouterLink :to="{ name: 'section', params: { id: group.table.id } }">{{ group.table.name }}</RouterLink>
         </h2>

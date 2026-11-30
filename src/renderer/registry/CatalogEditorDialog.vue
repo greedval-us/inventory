@@ -17,6 +17,7 @@ const props = defineProps<{
   deleteLabel?: string;
   deleteMessage?: string;
   saveLabel?: string;
+  busyLabel?: string;
   saveAction?: string;
 }>();
 const emit = defineEmits<{ close: []; saved: [result: Result]; deleted: [] }>();
@@ -107,7 +108,9 @@ async function submit() {
           <Trash2 :size="14" aria-hidden="true" />Удалить
         </button>
         <button type="button" class="secondary" :disabled="busy" @click="cancel">Отмена</button>
-        <button ref="saveButton" type="submit" class="primary" :data-action="saveAction ?? 'save-' + kind" :disabled="!valid || busy">{{ saveLabel || 'Сохранить' }}</button>
+        <button ref="saveButton" type="submit" class="primary" :data-action="saveAction ?? 'save-' + kind" :disabled="!valid || busy">
+          {{ busy && busyLabel ? busyLabel : saveLabel || 'Сохранить' }}
+        </button>
       </footer>
     </form>
   </ModalPanel>

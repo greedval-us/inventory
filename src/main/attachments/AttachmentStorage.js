@@ -4,7 +4,8 @@ import { basename } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { acceptsAttachment } from '../../shared/attachmentKinds.js';
 import { createCatalog } from '../catalog/createCatalog.js';
-import { listAttachments } from '../catalog/attachments.js';
+import { listAttachments, tableAttachments } from '../catalog/attachments.js';
+import { prepareTableCopy } from '../catalog/tables.js';
 import { absolutePath, sameFile } from '../database/databaseFiles.js';
 import {
   checkedBlob, decodeState, draftPath, folderOf, objectPath, openFolder, readState, recoverDrafts, removeFile, requireId,
@@ -24,6 +25,20 @@ function quietly(action) {
 }
 
 function publicFile({ id, name, size }) { return { id, name, size }; }
+
+async function copyDraftBlob(from, folder, id) {
+  const marker = draftPath(folder, id);
+  const to = objectPath(folder, id);
+  writeFileSync(marker, '', { flag: 'wx' });
+  try { await copyBlob(from, to); }
+  catch (error) {
+    // Preserve the recovery marker if cleanup of our new blob failed (e.g. a Windows file lock).
+    quietly(() => {
+      if (error.code === 'EEXIST' || !lstatSync(to, { throwIfNoEntry: false })) removeFile(marker);
+    });
+    throw error;
+  }
+}
 
 export class AttachmentStorage {
   #database;
@@ -84,6 +99,40 @@ export class AttachmentStorage {
     finally { this.#moving = false; }
   }
 
+  async copyTableWithRecords(input) {
+    if (this.#moving) throw new CatalogError('Дождитесь переноса вложений.');
+    const db = this.#database.open();
+    const { source } = prepareTableCopy(db, input);
+    const files = tableAttachments(db, source.id);
+    if (!files.length) return this.catalog.copyTableStructure(input);
+    const copies = new Map();
+    let state;
+    let committed = false;
+    this.#active++;
+    try {
+      state = activeStorage(this.#database);
+      const folder = this.#folder(state);
+      for (const file of files) {
+        const from = checkedBlob(folder, file);
+        const id = randomUUID();
+        await copyDraftBlob(from, folder, id);
+        copies.set(file.id, id);
+        checkedBlob(folder, { ...file, id });
+      }
+      if (this.#closed) throw new CatalogError('Окно программы уже закрыто.');
+      const result = this.catalog.copyTableStructure(input, () => {
+        if (readState(this.#database)?.id !== state.id) throw new CatalogError('Папка вложений изменилась. Повторите копирование.');
+        return copies;
+      });
+      committed = true;
+      return result;
+    } catch (error) { throw report(error, 'Не удалось скопировать раздел. Проверьте папку вложений и права на запись.'); }
+    finally {
+      for (const id of copies.values()) quietly(() => this.#removeDraft(state, id, !committed));
+      this.#active--;
+    }
+  }
+
   #resolve(id, { tableId, fieldKey, recordId }) {
     const item = this.#pending.get(id);
     if (!item || item.tableId !== tableId || item.fieldKey !== fieldKey || item.recordId !== (recordId ?? null)
@@ -109,15 +158,10 @@ export class AttachmentStorage {
         const stat = lstatSync(from);
         if (!stat.isFile() || !acceptsAttachment(field.fileKind, name)) throw new CatalogError('Файл не подходит для этого поля: ' + name);
         const id = randomUUID();
-        const to = objectPath(folder, id);
-        writeFileSync(draftPath(folder, id), '', { flag: 'wx' });
         const item = { id, name, size: stat.size, tableId, fieldKey, recordId, state };
-        try { await copyBlob(from, to); } catch (error) {
-          removeFile(draftPath(folder, id));
-          throw error;
-        }
+        await copyDraftBlob(from, folder, id);
         selected.push(item);
-        item.size = lstatSync(to).size;
+        item.size = lstatSync(objectPath(folder, id)).size;
       }
       if (this.#closed) throw new CatalogError('Окно программы уже закрыто.');
       for (const file of selected) this.#pending.set(file.id, file);

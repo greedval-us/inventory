@@ -1,10 +1,11 @@
-import { BrowserWindow } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { isRendererPage } from './rendererUrl.js';
 
 export function createMainWindow(appPath, rendererUrl) {
   const window = new BrowserWindow({
     title: 'Inventory',
+    icon: join(appPath, app.isPackaged ? 'build/renderer' : 'src/renderer/public', 'inventory-icon.png'),
     width: 1180, height: 800, minWidth: 640, minHeight: 480,
     show: false,
     webPreferences: {

@@ -9,13 +9,9 @@ export function useColumnWidths(tables: Ref<TableSchema[]>) {
   const columnWidths = shallowRef<ColumnWidths>({});
   const widthError = ref<{ tableId: number; message: string } | null>(null);
   const pending = new Map<string, Promise<number | undefined>>();
-  let initialLoad: Promise<void> | undefined;
 
-  function loadWidths(): Promise<void> {
-    return initialLoad ??= Promise.resolve()
-      .then(() => getDesktopApi().listColumnWidths())
-      .then((saved: ColumnWidths) => { columnWidths.value = saved; })
-      .catch(cause => { initialLoad = undefined; throw cause; });
+  async function loadWidths() {
+    columnWidths.value = await getDesktopApi().listColumnWidths();
   }
 
   function update(tableId: number, fieldKey: string, width: number | undefined) {

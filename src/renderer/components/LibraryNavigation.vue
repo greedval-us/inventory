@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { BookOpen, ChevronRight, Folder, FolderOutput, LibraryBig, Plus, Trash2 } from 'lucide-vue-next';
+import { ChevronRight, FolderOutput, Trash2 } from 'lucide-vue-next';
+import DesignIcon from '../appearance/DesignIcon.vue';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { useRegistryStore } from '../stores/registryStore';
 import { errorMessage, type TableSchema } from '../registry/catalog';
@@ -71,7 +72,7 @@ async function drop(event: DragEvent, target: number | 'ungroup' | 'delete') {
           <div class="collection-heading">
             <RouterLink class="nav-item" :title="collection.name" data-action="open-collection"
               :to="{ name: 'collection', params: { id: collection.id } }" @click="emit('navigate')">
-              <BookOpen :size="16" aria-hidden="true" /><span>{{ collection.name }}</span>
+              <DesignIcon name="collection" /><span>{{ collection.name }}</span>
             </RouterLink>
             <button v-if="sectionsByCollection.has(collection.id)" type="button" class="disclosure" data-action="toggle-collection"
               :aria-expanded="!collapsed.has(collection.id)" :aria-controls="'nav-collection-' + collection.id"
@@ -85,7 +86,7 @@ async function drop(event: DragEvent, target: number | 'ungroup' | 'delete') {
             <RouterLink v-for="table in sectionsByCollection.get(collection.id)" :key="table.id" class="nav-item"
               :title="table.name" :data-drag-section="table.id" :draggable="!moving" @dragstart="start($event, table)"
               :to="{ name: 'section', params: { id: table.id } }" @click="emit('navigate')">
-              <Folder :size="14" aria-hidden="true" /><span>{{ table.name }}</span>
+              <DesignIcon name="section" :size="14" /><span>{{ table.name }}</span>
             </RouterLink>
           </div>
         </div>
@@ -97,7 +98,7 @@ async function drop(event: DragEvent, target: number | 'ungroup' | 'delete') {
         <RouterLink v-for="table in sectionsByCollection.get(null)" :key="table.id" class="nav-item"
           :title="table.name" :data-drag-section="table.id" :draggable="!moving" @dragstart="start($event, table)"
           :to="{ name: 'section', params: { id: table.id } }" @click="emit('navigate')">
-          <Folder :size="16" aria-hidden="true" /><span>{{ table.name }}</span>
+          <DesignIcon name="section" /><span>{{ table.name }}</span>
         </RouterLink>
       </div>
     </div>
@@ -116,10 +117,10 @@ async function drop(event: DragEvent, target: number | 'ungroup' | 'delete') {
     <div v-else class="library-actions">
       <RouterLink class="nav-item" data-action="new-section"
         :to="{ name: 'new-section', query: currentCollection ? { collection: currentCollection } : {} }" @click="emit('navigate')">
-        <Plus :size="16" aria-hidden="true" /><span>Создать раздел</span>
+        <DesignIcon name="add" /><span>Создать раздел</span>
       </RouterLink>
       <button type="button" class="nav-item" data-action="new-collection" @click="emit('createCollection')">
-        <LibraryBig :size="16" aria-hidden="true" /><span>Создать коллекцию</span>
+        <DesignIcon name="newCollection" /><span>Создать коллекцию</span>
       </button>
       <button v-if="registry.schemaError" type="button" class="secondary" @click="registry.refreshTables">Загрузить разделы</button>
     </div>
@@ -129,7 +130,7 @@ async function drop(event: DragEvent, target: number | 'ungroup' | 'delete') {
 
 <style scoped>
 .library-navigation { display: flex; flex-direction: column; min-height: 0; margin-block: 20px 8px; }
-.library-tree { display: grid; align-content: start; gap: 1px; min-height: 0; overflow: auto; }
+.library-tree { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1px; min-height: 0; overflow: auto; }
 h2 { margin: 0 10px 5px; font-size: 0.8214rem; font-weight: 640; color: var(--muted); letter-spacing: .005em; }
 .collection-node + .ungrouped-node { margin-top: 12px; }
 .collection-node, .ungrouped-node { border-radius: 7px; }

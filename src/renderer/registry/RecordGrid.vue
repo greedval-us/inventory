@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
 import { ChevronLeft, ChevronRight, Images, Paperclip, Pencil, Trash2 } from 'lucide-vue-next';
+import { normalizeHexColor } from '../../shared/colors.js';
+import { contrastingInk } from '../appearance/applyAppearance.js';
 import { useRegistryStore } from '../stores/registryStore';
 import { displayCell, type Attachment, type RegistryRow, type TableField, type TableSchema } from './catalog';
 import { PhotoPreviewDialog } from './asyncDialogs';
@@ -13,6 +15,14 @@ const sort = computed(() => store.sorts[props.table.id]);
 const { table: grid, layout, preview, cancel } = useColumnLayout(() => props.table, () => store.columnWidths[props.table.id]);
 const emit = defineEmits<{ edit: [row: RegistryRow]; remove: [row: RegistryRow] }>();
 const photos = shallowRef<{ recordId: number; fieldKey: string; files: Attachment[] }>();
+const colorFields = computed(() => props.table.fields.filter(field => field.type === 'color'));
+
+function rowStyle(row: RegistryRow) {
+  for (const field of colorFields.value) {
+    const color = normalizeHexColor(row.values[field.key]);
+    if (color) return { '--row-surface': color, '--row-ink': contrastingInk(color) };
+  }
+}
 
 function openFiles(row: RegistryRow, field: TableField) {
   const files = row.values[field.key];
@@ -33,8 +43,19 @@ function resize(key: string, width: number) {
 <template>
   <p v-if="store.sortError?.tableId === table.id" role="alert" class="form-error">{{ store.sortError.message }}</p>
   <p v-if="store.widthError?.tableId === table.id" role="alert" class="form-error">{{ store.widthError.message }}</p>
+  <nav v-if="total > pageSize" class="grid-pagination" :aria-label="'Страницы раздела «' + table.name + '»'">
+    <span aria-live="polite" aria-atomic="true">{{ offset + 1 }}–{{ offset + rows.length }} из {{ total }}</span>
+    <div class="pager">
+      <button type="button" class="icon-button" :aria-label="'Предыдущая страница — ' + table.name"
+        :aria-controls="'record-grid-' + table.id" :disabled="offset === 0"
+        @click="store.goToPage(table.id, -1)"><ChevronLeft :size="18" aria-hidden="true" /></button>
+      <button type="button" class="icon-button" :aria-label="'Следующая страница — ' + table.name"
+        :aria-controls="'record-grid-' + table.id" :disabled="offset + rows.length >= total"
+        @click="store.goToPage(table.id, 1)"><ChevronRight :size="18" aria-hidden="true" /></button>
+    </div>
+  </nav>
   <div class="grid-scroll" role="region" :aria-label="table.name" tabindex="0">
-    <table ref="grid" class="record-grid" :class="{ 'custom-columns': layout }"
+    <table :id="'record-grid-' + table.id" ref="grid" class="record-grid" :class="{ 'custom-columns': layout }"
       :style="layout ? { width: layout.total + 'px' } : undefined" :aria-label="table.name">
       <colgroup v-if="layout">
         <col v-for="(width, index) in layout.widths" :key="table.fields[index].key" :style="{ width: width + 'px' }" />
@@ -47,7 +68,7 @@ function resize(key: string, width: number) {
           @resize="resize(field.key, $event)" @cancel="cancel" />
         <th scope="col" class="row-actions">Действия</th>
       </tr></thead>
-      <tbody><tr v-for="row in rows" :key="row.id">
+      <tbody><tr v-for="row in rows" :key="row.id" :style="rowStyle(row)">
         <td v-for="field in table.fields" :key="field.key" :data-kind="field.type">
           <button v-if="field.type === 'files' && Array.isArray(row.values[field.key]) && row.values[field.key].length"
             type="button" class="cell-files" aria-haspopup="dialog" :data-action="field.fileKind === 'image' ? 'view-photos' : 'view-attachments'"
@@ -69,15 +90,6 @@ function resize(key: string, width: number) {
       </tbody>
     </table>
   </div>
-  <footer v-if="total > pageSize" class="grid-footer">
-    <span>{{ offset + 1 }}–{{ offset + rows.length }} из {{ total }}</span>
-    <div class="pager">
-      <button type="button" class="icon-button" :aria-label="'Предыдущая страница — ' + table.name"
-        :disabled="offset === 0" @click="store.goToPage(table.id, -1)"><ChevronLeft :size="18" /></button>
-      <button type="button" class="icon-button" :aria-label="'Следующая страница — ' + table.name"
-        :disabled="offset + rows.length >= total" @click="store.goToPage(table.id, 1)"><ChevronRight :size="18" /></button>
-    </div>
-  </footer>
   <PhotoPreviewDialog v-if="photos" :files="photos.files" :initial-id="photos.files[0].id" :table-id="table.id"
     :record-id="photos.recordId" :field-key="photos.fieldKey" @close="photos = undefined" />
 </template>
@@ -85,7 +97,7 @@ function resize(key: string, width: number) {
 <style scoped>
 .cell-files {
   display: flex; align-items: baseline; gap: 5px; max-width: 100%; padding: 0;
-  border: 0; background: transparent; color: var(--accent); font: inherit; text-align: start;
+  border: 0; background: transparent; color: var(--row-ink, var(--accent)); font: inherit; text-align: start;
 }
 .cell-files svg { flex: none; align-self: flex-start; margin-top: 2px; }
 .cell-files span {

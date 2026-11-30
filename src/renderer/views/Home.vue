@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { BookOpen, Check, Plus, SearchX } from 'lucide-vue-next';
+import { Check, SearchX } from 'lucide-vue-next';
+import DesignIcon from '../appearance/DesignIcon.vue';
+import DesignLandscape from '../appearance/DesignLandscape.vue';
+import { useAppearanceStore } from '../stores/appearanceStore.js';
 import { useRegistryStore } from '../stores/registryStore';
 import { useRegistryPageSize } from '../registry/useRegistryPageSize';
 import type { RegistryRow } from '../registry/catalog';
@@ -14,6 +17,7 @@ import { ExportExcelDialog, RecordEditor } from '../registry/asyncDialogs';
 import '../registry/registry-view.css';
 
 const store = useRegistryStore();
+const appearance = useAppearanceStore();
 const resultsArea = useRegistryPageSize(store);
 const route = useRoute();
 const router = useRouter();
@@ -110,17 +114,18 @@ async function imported(added: number) {
       </div>
       <p v-else-if="store.loading && loadedScope !== scopeKey" class="registry-loading" role="status">Загрузка записей…</p>
       <div v-else-if="collection && !store.scopedTables.length" class="registry-empty first-section">
-        <BookOpen class="empty-symbol" :size="29" aria-hidden="true" /><h2>В коллекции пока нет разделов</h2>
+        <DesignIcon class="empty-symbol" name="collection" :size="29" /><h2>В коллекции пока нет разделов</h2>
         <p>Создайте раздел или выберите существующие через «Изменить».</p>
         <RouterLink class="primary" :to="{ name: 'new-section', query: { collection: collection.id } }">
-          <Plus :size="15" aria-hidden="true" />Создать раздел
+          <DesignIcon name="add" :size="15" />Создать раздел
         </RouterLink>
       </div>
       <div v-else-if="!store.tables.length" class="registry-empty first-section">
-        <div class="folder-art" aria-hidden="true"><i class="folder-back"></i><i class="folder-paper"></i><i class="folder-front"></i></div>
+        <DesignLandscape v-if="appearance.appearance.designTheme !== 'standard'" class="welcome-panorama" :design="appearance.appearance.designTheme" />
+        <div v-else class="folder-art" aria-hidden="true"><i class="folder-back"></i><i class="folder-paper"></i><i class="folder-front"></i></div>
         <h2>Создайте первый раздел</h2>
         <p>Добавьте раздел и задайте поля для записей.</p>
-        <RouterLink :to="{ name: 'new-section' }" class="primary"><Plus :size="15" aria-hidden="true" />Создать раздел</RouterLink>
+        <RouterLink :to="{ name: 'new-section' }" class="primary"><DesignIcon name="add" :size="15" />Создать раздел</RouterLink>
       </div>
       <SectionResults v-else-if="requestedId == null" @edit="edit" @remove="deleting = $event" />
       <div v-else-if="!store.rows.length && store.query" class="registry-empty">
@@ -141,3 +146,10 @@ async function imported(added: number) {
     <DeleteRecord v-if="deleting && deleteTable" :record="deleting" :table="deleteTable" @close="deleting = null" @deleted="deleted" />
   </section>
 </template>
+
+<style scoped>
+.welcome-panorama {
+  width: min(380px, 85%, 65vh); margin: 0 0 18px; border-radius: var(--design-frame-radius);
+  box-shadow: var(--design-edge);
+}
+</style>

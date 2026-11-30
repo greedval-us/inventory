@@ -17,6 +17,28 @@ function fixture(t, onDisk = false) {
   return { db, catalog: createCatalog(db) };
 }
 
+test('сохранённый раздел принимает поле цвета и преобразует совместимые текстовые значения', t => {
+  const { db, catalog } = fixture(t, true);
+  const table = catalog.createTable({ name: 'Архив', fields: [{ label: 'Метка', type: 'text' }] });
+  const save = value => catalog.saveRecord({ tableId: table.id, values: { f_1: value } });
+  const first = save('#AABBCC');
+  const second = save('красный');
+  db.close();
+  const extended = catalog.updateTable({ id: table.id, fields: [...table.fields, { label: 'Резерв', type: 'color' }] });
+  assert.deepEqual(catalog.searchRecords().rows[0].values, { f_1: 'красный', f_2: null });
+  const fields = [{ ...extended.fields[0], type: 'color' }, extended.fields[1]];
+  assert.throws(() => catalog.updateTable({ id: table.id, fields }), /красный.*Метка/);
+  assert.deepEqual(catalog.listTables(), [extended]);
+  catalog.saveRecord({ id: second.id, tableId: table.id, values: { f_1: null } });
+  catalog.updateTable({ id: table.id, fields });
+  db.close();
+  assert.deepEqual(catalog.searchRecords({ query: '#aabbcc' }).rows, [
+    { ...first, values: { f_1: '#aabbcc', f_2: null } },
+  ]);
+  catalog.updateTable({ id: table.id, fields: extended.fields });
+  assert.equal(catalog.searchRecords({ field: 'Метка', query: '#aabbcc' }).rows[0].values.f_1, '#aabbcc');
+});
+
 test('список охватывает все страницы, объединяет варианты и сохраняет каждую строку после открытия базы', t => {
   const { db, catalog } = fixture(t, true);
   const table = catalog.createTable({ name: 'Техника', fields: [

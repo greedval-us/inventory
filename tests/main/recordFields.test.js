@@ -11,6 +11,25 @@ function fixture(t) {
   return createCatalog(database);
 }
 
+test('цвет строки сохраняется как шестизначный HEX, очищается и проверяется перед записью', t => {
+  const catalog = fixture(t);
+  const table = catalog.createTable({ name: 'Цвета', fields: [
+    { label: 'Метка', type: 'color' }, { label: 'Резерв', type: 'color' },
+  ] });
+  const row = catalog.saveRecord({ tableId: table.id, values: { f_1: ' #Ab12EF ' } });
+  assert.deepEqual(row.values, { f_1: '#ab12ef', f_2: null });
+  assert.deepEqual(catalog.searchRecords({ field: 'Метка', query: '#AB12EF' }).rows, [row]);
+  const update = value => catalog.saveRecord({ id: row.id, tableId: table.id, values: { f_1: value } });
+  for (const value of ['#abc', 'ab12ef', '#11223344', '#gg0000', 'red', 123456]) {
+    assert.throws(() => update(value), /Метка/);
+  }
+  assert.deepEqual(catalog.searchRecords().rows, [row]);
+  assert.equal(update('').values.f_1, null);
+  catalog.updateTable({ id: table.id, fields: [{ ...table.fields[0], required: true }, table.fields[1]] });
+  assert.throws(() => update(null), /обязательное поле «Метка»/);
+  assert.equal(update('#000000').values.f_1, '#000000');
+});
+
 test('обязательные поля проверяются при сохранении, включая старые строки; 0 и Нет сохраняются', t => {
   const catalog = fixture(t);
   const table = catalog.createTable({ name: 'Приборы', fields: [

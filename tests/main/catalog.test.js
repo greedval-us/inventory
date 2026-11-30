@@ -238,12 +238,38 @@ test('копия использует актуальную структуру р
   ]);
 });
 
+test('полная копия переносит все строки, поиск и настройки по ключам новых столбцов', t => {
+  const { catalog } = fixture(t);
+  const original = catalog.createTable({ name: 'Карточки', fields: [
+    { label: 'Убрать', type: 'text' }, { label: 'Модель', type: 'text' }, { label: 'Цвет', type: 'color' },
+  ] });
+  const fields = [original.fields[2], original.fields[1], { label: 'Количество', type: 'number' }];
+  const source = catalog.updateTable({ id: original.id, fields });
+  const rows = Array.from({ length: 271 }, (_, index) => ({
+    f_2: 'код\0' + index, f_3: index % 2 ? null : '#aa0022', f_4: index,
+  }));
+  catalog.importRecords({ tableId: source.id, fields: source.fields, rows });
+  catalog.updateTable({ id: source.id, fields: source.fields.map(field => ({ ...field, required: true })) });
+  catalog.setTableSort({ tableId: source.id, sort: { key: 'f_4', direction: 'desc' } });
+  catalog.setColumnWidth({ tableId: source.id, fieldKey: 'f_3', width: 180 });
+  const copy = catalog.copyTableStructure({ sourceId: source.id, name: 'Архив', includeRecords: true });
+  assert.deepEqual(catalog.listTableSorts()[copy.id], { key: 'f_3', direction: 'desc' });
+  assert.deepEqual(catalog.listColumnWidths()[copy.id], { f_1: 180 });
+  const copied = catalog.searchRecords({ tableId: copy.id, limit: 500 });
+  assert.equal(copied.total, rows.length);
+  assert.deepEqual(copied.rows.map(row => row.values), rows.toReversed().map(row => ({ f_1: row.f_3, f_2: row.f_2, f_3: row.f_4 })));
+  assert.ok(copied.rows.every(row => row.id > rows.length));
+  assert.equal(catalog.searchRecords({ tableId: copy.id, field: 'Количество', query: '270' }).total, 1);
+  catalog.deleteTable({ id: source.id });
+  assert.equal(catalog.searchRecords({ tableId: copy.id, query: '#aa0022' }).total, 136);
+});
+
 test('копирование проверяет имя, исходный раздел и выбранную коллекцию до сохранения', t => {
   const { catalog } = fixture(t);
   const collection = catalog.saveCollection({ name: 'Офис', tableIds: [] });
   const source = catalog.createTable({ name: 'Акты', collectionId: collection.id, fields: [{ type: 'text', label: 'Код' }] });
   const request = { sourceId: source.id, name: 'Архив' };
-  for (const invalid of [{ name: ' акты ' }, { name: '' }, { sourceId: 999 }, { collectionId: 999 }]) {
+  for (const invalid of [{ name: ' акты ' }, { name: '' }, { sourceId: 999 }, { collectionId: 999 }, { includeRecords: 'true' }]) {
     assert.throws(() => catalog.copyTableStructure({ ...request, ...invalid }), CatalogError);
   }
   assert.deepEqual(catalog.listTables(), [source]);

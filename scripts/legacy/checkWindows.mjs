@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { checkRegistry } from '../../tests/desktop/registry.mjs';
+import { checkCopySection } from '../../tests/desktop/copySection.mjs';
 import { debugPipe } from './debugPipe.mjs';
 
 const image = resolve(process.argv[2] || 'release/legacy/win-ia32-unpacked/Inventory.exe');
@@ -68,6 +69,71 @@ async function checkExportDialog(evaluate) {
   await until('export dialog to close', () => evaluate('!document.querySelector("dialog[open]")'));
 }
 
+// Runs inside the packaged renderer so image URLs resolve against the CSS inside app.asar.
+async function galleryAssets() {
+  const cards = [...document.querySelectorAll('dialog[open] [data-design-choice]')];
+  const emblems = cards.map(card => card.querySelector('[data-design-emblem]'));
+  const landscapes = cards.map(card => getComputedStyle(card.querySelector('[data-landscape]')));
+  const logo = emblems.find(emblem => emblem instanceof HTMLImageElement);
+  const atlas = new Image();
+  const sources = landscapes.map(style => /^url\("([^"]+)"\)$/.exec(style.backgroundImage)?.[1]);
+  atlas.src = sources[0];
+  await Promise.all([atlas.decode(), logo.decode()]);
+  return {
+    choices: cards.map(card => card.dataset.designChoice),
+    emblems: emblems.map(emblem => emblem.dataset.designEmblem),
+    renderedIcons: emblems.every(emblem => emblem === logo ? logo.naturalWidth > 0 : emblem.querySelector('path').getTotalLength() > 0),
+    atlasUrls: [...new Set(sources)], frames: new Set(landscapes.map(style => style.backgroundPosition)).size,
+    atlasWidth: atlas.naturalWidth, logoUrl: logo.currentSrc,
+  };
+}
+
+async function checkDesignTheme(evaluate) {
+  const control = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
+  async function click(selector) {
+    const button = control(selector + ':enabled');
+    await until(selector, () => evaluate('Boolean(' + button + ')'));
+    await evaluate(button + '.click()');
+  }
+  const open = '[data-action="choose-design"]';
+  const choice = design => 'dialog[open] [data-design-choice="' + design + '"]';
+  const before = await evaluate('window.inventory.getAppearance()');
+  const mode = await evaluate('window.inventory.getTheme()');
+  await click(open);
+  await until('pictograms in the design gallery', () => evaluate('Boolean(' + control(choice('mass-effect')) + ')'));
+  const assets = await evaluate('(' + galleryAssets + ')()');
+  const designs = ['standard', 'cyberpunk', 'witcher', 'sith', 'harry-potter', 'mass-effect'];
+  assert.deepEqual(new Set(assets.choices), new Set(designs));
+  assert.deepEqual(assets.emblems, assets.choices);
+  assert.ok(assets.renderedIcons && assets.atlasWidth > 0);
+  assert.equal(assets.frames, designs.length);
+  assert.deepEqual(assets.atlasUrls.map(url => fileURLToPath(url)), [join(archive, 'build', 'renderer', 'design-atlas.jpg')]);
+  assert.equal(fileURLToPath(assets.logoUrl), join(archive, 'build', 'renderer', 'inventory-icon.png'));
+
+  await click(choice('mass-effect'));
+  await until('applied ship emblem and navigation pictogram', () => evaluate(`
+    !document.querySelector('dialog[open]') && document.documentElement.dataset.design === 'mass-effect' &&
+    !!document.querySelector('.brand svg[data-design-emblem="mass-effect"]') &&
+    !!document.querySelector('.sidebar [data-design-icon="library"][data-icon-theme="mass-effect"]')`));
+  for (const [scheme, canvas, surface] of [
+    ['dark', 'rgb(13, 23, 35)', 'rgb(24, 41, 57)'],
+    ['light', 'rgb(226, 234, 240)', 'rgb(245, 249, 252)'],
+  ]) {
+    await click('input[name=theme][value="' + scheme + '"]');
+    await until('painted Mass Effect palette in ' + scheme, () => evaluate(`
+      document.documentElement.dataset.theme === ${JSON.stringify(scheme)} &&
+      getComputedStyle(document.documentElement).backgroundColor === ${JSON.stringify(canvas)} &&
+      getComputedStyle(document.querySelector('.preference-group')).backgroundColor === ${JSON.stringify(surface)}`));
+  }
+  await click(open);
+  await click(choice(before.designTheme));
+  await until('restored design', () => evaluate('!document.querySelector("dialog[open]") && document.documentElement.dataset.design === ' + JSON.stringify(before.designTheme)));
+  await click('input[name=theme][value="' + mode + '"]');
+  await until('restored display mode', () => evaluate(control('input[name=theme][value="' + mode + '"]:enabled') + '?.checked'));
+  assert.deepEqual(await evaluate('window.inventory.getAppearance()'), before);
+  assert.equal(await evaluate('window.inventory.getTheme()'), mode);
+}
+
 async function runPhase(profile, phase) {
   const child = spawn(image, ['--user-data-dir=' + profile, '--remote-debugging-pipe'], {
     env: environment, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
@@ -113,8 +179,12 @@ async function runPhase(profile, phase) {
     await until('persisted dark theme', () => evaluate(radio + '?.checked && document.documentElement.dataset.theme === "dark"'));
     await until('painted dark background', () => evaluate('getComputedStyle(document.documentElement).backgroundColor === "rgb(24, 26, 32)"'));
     assert.equal(await evaluate('window.inventory.getTheme()'), 'dark');
+    if (phase === 'restart') await checkDesignTheme(evaluate);
     await checkRegistry({ webContents: { executeJavaScript: evaluate } }, phase);
-    if (phase === 'restart') await checkExportDialog(evaluate);
+    if (phase === 'restart') {
+      await checkExportDialog(evaluate);
+      await checkCopySection(evaluate, expression => until(expression, () => evaluate(expression)), 'copySection');
+    }
     await send('Target.closeTarget', { targetId: target.targetId });
     const { code, signal } = await exited;
     assert.equal(code, 0, 'Inventory exit signal: ' + signal);

@@ -118,7 +118,7 @@
   from { opacity: 0; transform: translateY(-3px) scale(.97); }
   to   { opacity: 1; transform: none; }
 }
-.scope-filter-heading, .scope-options label, .hidden-matches, .group-heading, .grid-footer, .pager, .row-actions > div {
+.scope-filter-heading, .scope-options label, .hidden-matches, .group-heading, .grid-pagination, .pager, .row-actions > div {
   display: flex;
   align-items: center;
 }
@@ -153,13 +153,12 @@
 .group-heading h2 { margin: 0; min-width: 0; font-size: 1.04em; line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
 .group-heading h2 a { color: var(--text); text-decoration: none; }
 .group-heading h2 a:hover { color: var(--accent); }
-.group-count, .grid-footer {
+.group-count, .grid-pagination {
   font-size: .84em; color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .group-count { flex: none; margin-left: auto; }
 .grid-scroll { max-width: 100%; min-width: 0; overflow-x: auto; border-radius: inherit; }
-.group-heading + .grid-scroll { border-top-left-radius: 0; border-top-right-radius: 0; }
-.grid-scroll:has(+ .grid-footer) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.grid-scroll:not(:first-child) { border-top-left-radius: 0; border-top-right-radius: 0; }
 .record-grid { width: 100%; border-collapse: separate; border-spacing: 0; text-align: start; line-height: 1.35; }
 .record-grid.custom-columns { table-layout: fixed; }
 .record-grid.custom-columns:not(.measure-columns) [data-kind] { min-width: 0; max-width: none; }
@@ -174,7 +173,7 @@
 }
 .record-grid td { font-size: .94em; border-bottom: 1px solid var(--line); white-space: pre-wrap; }
 .record-grid tbody tr:last-child td { border-bottom: 0; }
-.record-grid tbody tr { --row-surface: var(--surface); }
+.record-grid tbody tr { --row-surface: var(--surface); color: var(--row-ink, inherit); }
 .record-grid tbody tr:hover { --row-surface: color-mix(in srgb, var(--tint) 42%, var(--surface)); }
 .record-grid tbody td { background: var(--row-surface); transition: background-color 120ms ease; }
 .record-grid [data-kind="number"] { text-align: end; font-variant-numeric: tabular-nums; }
@@ -191,12 +190,13 @@
 .row-actions > div { justify-content: center; gap: 1px; }
 .record-grid .icon-button, .pager .icon-button {
   width: 25px; min-width: 25px; height: 25px; min-height: 25px; display: inline-grid; place-items: center;
-  padding: 0; border: 0; border-radius: 6px; box-shadow: none; background: transparent; color: var(--muted);
+  padding: 0; border: 0; border-radius: 6px; box-shadow: none; background: transparent; color: var(--row-ink, var(--muted));
 }
+.record-grid tbody button:focus-visible { outline-color: var(--row-ink, var(--accent)); }
 .record-grid .icon-button:hover, .pager .icon-button:enabled:hover { background: var(--tint); color: var(--accent); }
 .record-grid [data-action="delete-record"]:hover { background: color-mix(in srgb, var(--danger) 9%, var(--surface)); color: var(--danger); }
 .record-grid td.empty-section { color: var(--muted); padding: 10px; }
-.grid-footer { justify-content: space-between; gap: 12px; padding: 3px 8px 3px 11px; border-top: 1px solid var(--line); }
+.grid-pagination { justify-content: space-between; gap: 12px; padding: 3px 8px 3px 11px; border-bottom: 1px solid var(--line); }
 .pager { gap: 2px; }
 .hidden-matches { flex-wrap: wrap; gap: 7px; font-size: .91em; padding: 5px 0 10px; }
 .hidden-matches svg { color: var(--accent); }

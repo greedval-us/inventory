@@ -1,6 +1,6 @@
 export const FIELD_TYPE_LABELS = Object.freeze({
   text: 'Текст', number: 'Число', date: 'Дата', datetime: 'Дата и время', month: 'Месяц и год',
-  select: 'Выпадающий список', checkbox: 'Флажок', files: 'Файлы',
+  select: 'Выпадающий список', checkbox: 'Флажок', files: 'Файлы', color: 'Цвет строки',
 });
 
 export function normalizeLabel(value) {

@@ -1,63 +1,76 @@
 <script setup lang="ts">
-import { Check, SunMoon } from 'lucide-vue-next';
-import { THEME_LABELS } from '../../shared/settings.js';
+import { nextTick, ref } from 'vue';
+import { ChevronDown, Monitor, Moon, Palette, Sun } from 'lucide-vue-next';
+import { DESIGN_THEME_LABELS, THEME_LABELS } from '../../shared/settings.js';
+import { useAppearanceStore } from '../stores/appearanceStore.js';
 import { useThemeStore } from '../stores/themeStore.js';
+import DesignLandscape from './DesignLandscape.vue';
+import DesignThemeDialog from './DesignThemeDialog.vue';
 
+const appearance = useAppearanceStore();
 const store = useThemeStore();
+const galleryOpen = ref(false);
+const opener = ref<HTMLButtonElement>();
+const icons = { system: Monitor, light: Sun, dark: Moon };
+
+async function closeGallery() {
+  galleryOpen.value = false;
+  await nextTick();
+  opener.value?.focus();
+}
 </script>
 
 <template>
-  <fieldset :disabled="!store.ready || store.saving">
-    <legend class="settings-title"><span><SunMoon :size="18" aria-hidden="true" />Тема оформления</span></legend>
-    <div class="theme-options">
-      <label v-for="(label, theme) in THEME_LABELS" :key="theme" class="theme-option">
+  <fieldset>
+    <legend class="settings-title"><span><Palette :size="18" aria-hidden="true" />Тема оформления</span></legend>
+    <button ref="opener" type="button" class="design-opener" data-action="choose-design" aria-haspopup="dialog"
+      :aria-expanded="galleryOpen" :disabled="!appearance.ready" @click="galleryOpen = true">
+      <DesignLandscape :design="appearance.appearance.designTheme" />
+      <span>{{ DESIGN_THEME_LABELS[appearance.appearance.designTheme] }}</span>
+      <ChevronDown :size="15" aria-hidden="true" />
+    </button>
+    <fieldset :disabled="!store.ready || store.saving" class="scheme-options" aria-label="Цветовой режим">
+      <label v-for="(label, theme) in THEME_LABELS" :key="theme" class="scheme-option">
         <input type="radio" name="theme" :value="theme" :checked="store.theme === theme" @change="store.setTheme(theme)" />
-        <span class="theme-preview" :class="'preview-' + theme" aria-hidden="true">
-          <span class="sample-window"><i></i><i></i><i></i></span>
-          <span v-if="store.theme === theme" class="selected-mark"><Check :size="11" :stroke-width="3" /></span>
-        </span>
-        <span class="theme-caption">{{ label }}</span>
+        <span><component :is="icons[theme]" :size="13" aria-hidden="true" />{{ label }}</span>
       </label>
-    </div>
-    <p class="theme-help">Системная — как на компьютере.</p>
+    </fieldset>
   </fieldset>
   <div v-if="store.error">
     <p role="alert" class="form-error">{{ store.error }}</p>
     <button v-if="!store.ready" type="button" class="secondary" @click="store.load">Повторить</button>
   </div>
   <p v-else-if="!store.ready || store.saving" role="status">{{ store.saving ? 'Сохранение темы…' : 'Загрузка темы…' }}</p>
+  <DesignThemeDialog v-if="galleryOpen" @close="closeGallery" />
 </template>
 
 <style scoped>
-.theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.theme-option { position: relative; min-width: 0; display: grid; gap: 4px; cursor: pointer; }
-.theme-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.theme-preview {
-  position: relative; display: grid; place-items: center; height: clamp(46px, 7.5vh, 72px);
-  border: 2px solid transparent; border-radius: 9px; background-clip: padding-box;
-  background-image: linear-gradient(135deg, #bfdaff, #93b2e6 55%, #7e93c4);
-  box-shadow: 0 0 0 1px var(--line); transition: box-shadow 150ms ease;
+.design-opener {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 10px 4px 4px;
+  border: 1px solid var(--line); border-radius: var(--design-control-radius, 8px);
+  background: var(--control); color: var(--text); font-size: 1rem; font-weight: 600; text-align: start;
 }
-.theme-option input:checked + .theme-preview { box-shadow: 0 0 0 2px var(--accent); }
-.theme-option input:focus-visible + .theme-preview { outline: 2px solid var(--accent); outline-offset: 3px; }
-.preview-dark { background-image: linear-gradient(135deg, #27354d, #405479 60%, #655c83); }
-.preview-system { background-image: linear-gradient(115deg, #adc4eb 0 49.5%, #465879 50% 75%, #353d50); }
-.sample-window {
-  --pane: #fafbfe; --rail: #dce5f4; --stroke: #a2aec1;
-  width: 63%; max-width: 100px; height: 62%; display: grid; align-content: center; gap: 2px;
-  border-radius: 4px; background: linear-gradient(90deg, var(--rail) 0 23%, var(--pane) 23%);
-  box-shadow: 0 2px 5px rgb(15 30 58 / .20);
+.design-opener:hover { border-color: var(--accent); }
+.design-opener .design-landscape { width: 66px; flex: none; border-radius: 4px; }
+.design-opener svg { margin-inline-start: auto; flex: none; color: var(--muted); }
+fieldset.scheme-options {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin-top: 9px;
+  padding: 2px; border: 1px solid var(--line); border-radius: var(--design-control-radius, 7px); background: var(--canvas);
 }
-.sample-window i { height: 2px; margin-inline-start: 31%; width: 55%; background: var(--stroke); border-radius: 2px; }
-.sample-window i:nth-child(2) { width: 37%; }
-.sample-window i:nth-child(3) { width: 46%; }
-.preview-dark .sample-window { --rail: #29303f; --pane: #424b5a; --stroke: #8a99af; }
-.preview-system .sample-window { --rail: #dde5f3; --pane: #525e75; --stroke: #a2b4ce; }
-.selected-mark {
-  position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 15px; height: 15px;
-  border-radius: 50%; background: var(--text); color: var(--surface);
+.scheme-option { min-width: 0; position: relative; cursor: pointer; }
+.scheme-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.scheme-option span {
+  display: flex; align-items: center; justify-content: center; gap: 4px; padding: 4px 1px;
+  min-height: 24px; line-height: 1.2; font-size: .88rem; color: var(--muted); border-radius: 4px;
 }
-.theme-caption { text-align: center; font-size: .9rem; }
-.theme-help { margin: 8px 0 0; color: var(--muted); font-size: .86rem; }
-@media (max-height: 580px) { .theme-preview { height: 36px; } .theme-help { margin-top: 4px; } }
+.scheme-option svg { flex: none; }
+.scheme-option input:checked + span {
+  color: var(--nav-active-text); background: var(--nav-active-bg); font-weight: 650;
+}
+.scheme-option input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+@container (max-width: 23rem) { .scheme-option svg { display: none; } }
+@media (max-height: 580px) {
+  .design-opener .design-landscape { width: 52px; }
+  fieldset.scheme-options { margin-top: 5px; }
+}
 </style>
