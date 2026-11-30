@@ -1,0 +1,45 @@
+.startup-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--canvas, #f7f8fb);
+  color: var(--text, #20232a);
+  font: 14px/1.5 "Segoe UI", Arial, sans-serif;
+}
+
+.startup-content { width: min(300px, 100%); text-align: center; }
+.startup-icon { display: block; margin: 0 auto 18px; }
+.startup-title { font-size: 26px; font-weight: 650; letter-spacing: -.04em; }
+.startup-message { min-height: 42px; margin: 8px 0 18px; color: var(--muted, #596374); }
+.startup-track { height: 4px; overflow: hidden; border-radius: 4px; background: var(--line, #d8dce4); }
+.startup-fill {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #075fc5);
+  animation: startup-progress 1.35s ease-in-out infinite;
+}
+
+.startup-screen[data-state="error"] .startup-track { display: none; }
+
+#app[inert] { visibility: hidden; }
+
+@keyframes startup-progress {
+  from { transform: translateX(-105%); }
+  to { transform: translateX(255%); }
+}
+
+@media (prefers-color-scheme: dark) {
+  .startup-screen { background: var(--canvas, #181a20); color: var(--text, #f2f4f8); }
+  .startup-message { color: var(--muted, #b0b7c5); }
+  .startup-track { background: var(--line, #414651); }
+  .startup-fill { background: var(--accent, #83baff); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-fill { animation: none; transform: translateX(75%); }
+}

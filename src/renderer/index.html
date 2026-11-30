@@ -5,10 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' inventory-photo:; connect-src 'self'; base-uri 'none'; form-action 'none'" />
     <link rel="icon" type="image/png" href="/inventory-icon.png" />
+    <link rel="stylesheet" href="./startup/startup.css" />
     <title>Inventory</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="startup-screen" class="startup-screen" role="status" aria-live="polite" aria-busy="true">
+      <div class="startup-content">
+        <img class="startup-icon" src="/inventory-icon.png" width="64" height="64" alt="" />
+        <div class="startup-title">Inventory</div>
+        <p id="startup-message" class="startup-message">Запускаем приложение…</p>
+        <div class="startup-track" role="progressbar" aria-label="Загрузка Inventory" aria-describedby="startup-message">
+          <span class="startup-fill"></span>
+        </div>
+      </div>
+    </div>
+    <div id="app" inert aria-hidden="true"></div>
     <script type="module" src="./main.js"></script>
   </body>
 </html>

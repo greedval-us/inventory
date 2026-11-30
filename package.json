@@ -1,7 +1,7 @@
 {
   "name": "inventory",
   "productName": "Inventory",
-  "version": "0.20.0",
+  "version": "1.0.0",
   "private": true,
   "license": "UNLICENSED",
   "description": "Локальное настольное приложение для инвентаризации.",
@@ -22,6 +22,7 @@
     "check:files": "node scripts/checkRepositoryFiles.mjs",
     "check": "npm test && npm run build",
     "test:desktop": "npm run build && node scripts/checkDesktop.mjs",
+    "test:startup": "npm run build && node scripts/checkStartup.mjs",
     "pack:win": "npm run build && electron-builder --config electron-builder.config.cjs --win --dir",
     "build:win": "npm run build && electron-builder --config electron-builder.config.cjs --win nsis portable",
     "build:win7": "node scripts/legacy/prepareSqlite.mjs && node scripts/legacy/buildMain.mjs && vite build --mode win7 && electron-builder --config electron-builder.win7.cjs --win --ia32",
