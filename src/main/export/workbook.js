@@ -86,6 +86,15 @@ function exportValue(type, raw, location) {
   throw new CatalogError(`${location}: значение не соответствует типу поля.`);
 }
 
+function commitRow(sheet, row) {
+  // ExcelJS 4.4's plain-string reader loses empty strings and mishandles ST_Xstring escapes/XML entities.
+  // Keep shared strings only for affected rows. WorkbookWriter.addWorksheet explicitly supports
+  // changing the public useSharedStrings flag mid-sheet; no cell internals need to be changed.
+  sheet.useSharedStrings = row.values.some(value => typeof value === 'string'
+    && (value === '' || /_x[0-9A-F]{4}_|&(?:amp|lt|gt|apos|quot);/.test(value)));
+  row.commit();
+}
+
 function addSheet(workbook, { name, fields, rows }, used) {
   if (!fields.length || fields.length > MAX_COLUMNS || rows.length >= MAX_ROWS) {
     throw new CatalogError(`Раздел «${name}»: лист Excel вмещает от 1 до 16 384 столбцов и до 1 048 575 записей с заголовком.`);
@@ -103,7 +112,7 @@ function addSheet(workbook, { name, fields, rows }, used) {
   const header = sheet.addRow(fields.map(field => textValue(field.label, `Раздел «${name}», название столбца`)));
   header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF315777' } };
-  header.commit();
+  commitRow(sheet, header);
 
   for (const [index, { values }] of rows.entries()) {
     const row = sheet.getRow(index + 2);
@@ -116,7 +125,7 @@ function addSheet(workbook, { name, fields, rows }, used) {
     }
     // Preserve empty records, including the last record, across a workbook round trip.
     if (!row.hasValues) row.height = sheet.properties.defaultRowHeight;
-    row.commit();
+    commitRow(sheet, row);
   }
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: rows.length + 1, column: fields.length } };
   sheet.commit();
@@ -126,7 +135,8 @@ export async function writeWorkbook(sheets, filePath) {
   if (!sheets.length) throw new CatalogError('Выберите хотя бы один раздел для экспорта.');
   const output = createWriteStream(filePath);
   const outputDone = finished(output);
-  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: output, useStyles: true, useSharedStrings: true });
+  // Ordinary strings need no workbook-wide dictionary; commitRow preserves escaped text.
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: output, useStyles: true, useSharedStrings: false });
   const used = new Set(['history']); // Reserved by Excel, including in mixed case.
   try {
     for (const section of sheets) addSheet(workbook, section, used);

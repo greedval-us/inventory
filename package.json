@@ -18,6 +18,7 @@
     "build:preload": "vite build --config vite.preload.config.js",
     "build": "npm run build:preload && vite build",
     "test": "node --test tests/main/*.test.js tests/shared/*.test.js",
+    "test:performance": "node --expose-gc scripts/checkPerformance.mjs",
     "check:files": "node scripts/checkRepositoryFiles.mjs",
     "check": "npm test && npm run build",
     "test:desktop": "npm run build && node scripts/checkDesktop.mjs",

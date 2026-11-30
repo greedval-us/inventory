@@ -7,13 +7,39 @@ export function createExcelImport({ dialog, getWindow, services }) {
   let session;
   let opening = false;
 
+  function contextForWindow() {
+    const context = { window: getWindow(), database: services.databaseRevision, active: true };
+    const contents = context.window.webContents;
+    function release() {
+      context.active = false;
+      context.book = undefined;
+      context.checked = null;
+      if (session === context) session = undefined;
+      context.window.removeListener('closed', release);
+      contents.removeListener('destroyed', release);
+      contents.removeListener('render-process-gone', release);
+      contents.removeListener('did-start-navigation', navigate);
+    }
+    function navigate(event, _url, isInPlace, isMainFrame) {
+      // Electron 22 passes positional arguments; current Electron supplies event details.
+      if ((event.isMainFrame ?? isMainFrame) && !(event.isSameDocument ?? event.isInPlace ?? isInPlace)) release();
+    }
+    context.release = release;
+    context.window.once('closed', release);
+    contents.once('destroyed', release);
+    contents.once('render-process-gone', release);
+    contents.on('did-start-navigation', navigate);
+    return context;
+  }
+
   function current(context) {
-    return context.window === getWindow() && !context.window.isDestroyed()
+    return context.active && context.window === getWindow() && !context.window.isDestroyed()
       && context.database === services.databaseRevision;
   }
 
   function requireSession(token) {
-    if (!session || session.token !== token || !current(session)) {
+    if (session && !current(session)) session.release();
+    if (!session || session.token !== token) {
       throw new CatalogError('Откройте книгу заново для текущего раздела.');
     }
     return session;
@@ -22,7 +48,7 @@ export function createExcelImport({ dialog, getWindow, services }) {
   async function open(input) {
     if (opening) throw new CatalogError('Дождитесь завершения выбора книги Excel.');
     const table = services.catalog.getTable(input?.tableId);
-    const context = { window: getWindow(), database: services.databaseRevision };
+    const context = contextForWindow();
     opening = true;
     try {
       const { canceled, filePaths } = await dialog.showOpenDialog(context.window, {
@@ -30,19 +56,21 @@ export function createExcelImport({ dialog, getWindow, services }) {
         filters: [{ name: 'Книга Excel', extensions: ['xlsx'] }], properties: ['openFile'],
       });
       if (canceled || !filePaths?.length) return null;
-      if (!current(context)) throw new CatalogError('База изменилась. Откройте книгу заново.');
+      if (!current(context)) throw new CatalogError('Окно или база изменились. Откройте книгу заново.');
       const [filePath] = filePaths;
       if (extname(filePath).toLowerCase() !== '.xlsx') throw new CatalogError('Выберите книгу Excel в формате .xlsx.');
       const { readImportBook } = await import('../import/readImportBook.js');
       const book = await readImportBook(filePath);
-      if (!current(context)) throw new CatalogError('База изменилась. Откройте книгу заново.');
+      if (!current(context)) throw new CatalogError('Окно или база изменились. Откройте книгу заново.');
       const token = randomUUID();
-      session = { ...context, token, table, book, checked: null };
+      session?.release();
+      session = Object.assign(context, { token, table, book, checked: null });
       return {
         token, fileName: basename(filePath), sheetNames: book.sheetNames,
         fields: table.fields.map(({ key, label }) => ({ key, label })),
       };
     } finally {
+      if (session !== context) context.release();
       opening = false;
     }
   }
@@ -70,13 +98,13 @@ export function createExcelImport({ dialog, getWindow, services }) {
     }
     const { id: tableId, fields } = active.table;
     const result = services.catalog.importRecords({ tableId, fields, rows: active.checked.rows });
-    session = undefined;
+    active.release();
     return result;
   }
 
   function close(input) {
-    if (session && session.token === input?.token) session = undefined;
+    if (session && session.token === input?.token) session.release();
   }
 
-  return { open, check, apply, close };
+  return { open, check, apply, close, reset: () => session?.release() };
 }

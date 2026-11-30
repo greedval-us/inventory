@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -55,6 +55,53 @@ test('книга сохраняет типы, порядок, пустые ст�
   assert.equal(sheet.rowCount, 4);
   assert.equal(empty.rowCount, 1);
   assert.equal(empty.getCell('A1').value, 'Название');
+});
+
+test('уникальные тексты записываются без общей таблицы строк и читаются без потерь', async t => {
+  const path = await fileFor(t);
+  const texts = Array.from({ length: 2000 }, (_, index) => 'Код ' + index + ': & <ёж> 😀');
+  await writeWorkbook([section('Тексты', [field('text')], texts.map(text => ({ values: { text } })))], path);
+  const bytes = await readFile(path);
+  assert.equal(bytes.includes(Buffer.from('xl/sharedStrings.xml')), false);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(bytes);
+  assert.deepEqual(texts.map((_, index) => workbook.worksheets[0].getCell('A' + (index + 2)).value), texts);
+});
+
+test('обычные и экранированные строки совместимы на одном листе, включая заголовки', async t => {
+  const headers = ['Код\r_x0000_', 'Название &amp;', 'Число'];
+  const rows = [
+    { values: { code: '000245', label: 'Обычный текст', n: 12.5 } },
+    { values: { code: 'до\0после', label: '&lt;пример&gt; &apos; &quot;', n: 0 } },
+    { values: { code: '000260', label: 'Обычный текст после специального', n: -1 } },
+  ];
+  const wb = await roundTrip(t, [section('Смешанные', [
+    field('code', 'text', headers[0]), field('label', 'text', headers[1]), field('n', 'number', headers[2]),
+  ], rows)]);
+  assert.deepEqual(wb.worksheets[0].getRow(1).values.slice(1), headers);
+  rows.forEach(({ values }, index) => {
+    assert.deepEqual(wb.worksheets[0].getRow(index + 2).values.slice(1), [values.code, values.label, values.n]);
+    assert.equal(wb.worksheets[0].getCell('A' + (index + 2)).type, ExcelJS.ValueType.String);
+    assert.equal(wb.worksheets[0].getCell('C' + (index + 2)).type, ExcelJS.ValueType.Number);
+  });
+});
+
+test('пустой текст остаётся строкой рядом с null, включая последнюю запись', async t => {
+  const workbook = await roundTrip(t, [section('Пустые значения', [field('code'), field('label')], [
+    { values: { code: '', label: null } },
+    { values: { code: null, label: null } },
+    { values: { code: 'Текст', label: null } },
+    { values: { code: null, label: '' } },
+  ])]);
+  const sheet = workbook.worksheets[0];
+  assert.deepEqual([2, 3, 4, 5].map(row => [sheet.getCell('A' + row).value, sheet.getCell('B' + row).value]), [
+    ['', null], [null, null], ['Текст', null], [null, ''],
+  ]);
+  assert.equal(sheet.getCell('A2').type, ExcelJS.ValueType.String);
+  assert.equal(sheet.getCell('B2').type, ExcelJS.ValueType.Null);
+  assert.equal(sheet.getCell('B5').type, ExcelJS.ValueType.String);
+  assert.equal(sheet.rowCount, 5);
+  assert.equal(sheet.autoFilter, 'A1:B5');
 });
 
 test('названия листов остаются допустимыми и уникальными при замене символов и сокращении', async t => {

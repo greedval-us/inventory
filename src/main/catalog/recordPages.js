@@ -4,6 +4,7 @@ import { getTable } from './tables.js';
 import { physicalName } from './tableStorage.js';
 import { requireSortField } from './tableSorts.js';
 import { formatCellValue } from '../../shared/catalogFields.js';
+import { sortedPage } from './sortedPage.js';
 
 const NEWEST_FIRST = 'id DESC';
 
@@ -25,26 +26,28 @@ export function readTableRows(db, table, ids) {
 
 let alphabet;
 
-export function orderedRows(db, table, matches, params, { sort, fields = table.fields, limit = -1, offset = 0 }) {
+function* textSortKeys(rows, field, key) {
+  for (const row of rows) {
+    yield { id: row.id, value: field.type === 'files' ? formatCellValue('files', row[key]) || null : row[key]?.trim() ?? null };
+  }
+}
+
+export function orderedRows(db, table, matches, params, { sort, fields = table.fields, limit = -1, offset = 0, total }) {
   const field = sort == null ? null : requireSortField(table, sort);
   const sortKey = field && columnKey(field);
   const projection = { id: table.id, fields };
   const where = `WHERE id IN (${matches})`;
   if (field?.type === 'text' || field?.type === 'select' || field?.type === 'files') {
-    // SQLite's NOCASE only folds ASCII. Sort the matching keys with Russian collation,
+    // SQLite's NOCASE only folds ASCII. Select page keys with Russian collation,
     // then fetch the requested columns in that order.
     const rows = storedRows(db, physicalName(table.id), [field], where, params);
-    const keys = Array.from(rows, row => ({
-      id: row.id,
-      value: field.type === 'files' ? formatCellValue('files', row[sortKey]) || null : row[sortKey]?.trim() ?? null,
-    }));
     const sign = sort.direction === 'asc' ? 1 : -1;
     alphabet ??= new Intl.Collator('ru', { sensitivity: 'accent', numeric: true });
-    keys.sort((a, b) => {
+    const compare = (a, b) => {
       if (a.value === null || b.value === null) return Number(a.value === null) - Number(b.value === null) || b.id - a.id;
       return sign * alphabet.compare(a.value, b.value) || b.id - a.id;
-    });
-    const visible = limit < 0 ? keys : keys.slice(offset, offset + limit);
+    };
+    const visible = sortedPage(textSortKeys(rows, field, sortKey), compare, { offset, limit, total });
     return readTableRows(db, projection, visible.map(row => row.id));
   }
   // Numbers and flags are stored natively, calendar fields in sortable ISO format.

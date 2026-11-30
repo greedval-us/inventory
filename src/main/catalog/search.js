@@ -21,14 +21,14 @@ export function searchRecords(db, input = {}) {
   const sort = input.sort === undefined && tableId != null ? getTableSort(db, tableId) : input.sort;
   if (sort != null) {
     const table = getTable(db, tableId);
-    const rows = orderedRows(db, table, `SELECT id FROM (${sql})`, params, { sort, limit, offset });
+    const rows = orderedRows(db, table, `SELECT id FROM (${sql})`, params, { sort, limit, offset, total });
     return { rows, total };
   }
   const matches = newestPage(db, sql).all(...params, limit, offset);
   return { rows: readPage(db, matches), total };
 }
 
-export function searchRecordGroups(db, { collectionId, query, field, offsets = {}, sorts = listTableSorts(db), limit = DEFAULT_PAGE_SIZE } = {}) {
+export function searchRecordGroups(db, { collectionId, tableIds, query, field, offsets = {}, sorts = listTableSorts(db), limit = DEFAULT_PAGE_SIZE } = {}) {
   validatePage(0, limit);
   if (!offsets || typeof offsets !== 'object' || Array.isArray(offsets)) {
     throw new CatalogError('Укажите страницы разделов.');
@@ -40,21 +40,34 @@ export function searchRecordGroups(db, { collectionId, query, field, offsets = {
   if (!sorts || typeof sorts !== 'object' || Array.isArray(sorts)) {
     throw new CatalogError('Укажите сортировку по разделам.');
   }
+  if (tableIds !== undefined) {
+    if (!Array.isArray(tableIds) || new Set(tableIds).size !== tableIds.length) {
+      throw new CatalogError('Укажите разделы без повторений.');
+    }
+    for (const id of tableIds) positiveId(id);
+  }
 
   if (collectionId != null) requireCollection(db, collectionId);
-  const { sql, params } = matchingRecords({ collectionId, query, field });
+  const tables = tableIds === undefined ? listTables(db, collectionId) : tableIds.map(id => getTable(db, id))
+    .filter(table => collectionId == null || table.collectionId === collectionId).sort((left, right) => left.id - right.id);
+  let { sql, params } = matchingRecords({ collectionId, query, field });
+  if (tableIds !== undefined) {
+    // Keep global name matching while restricting the work to the requested sections.
+    sql = `SELECT id, table_id FROM (${sql}) WHERE table_id IN (SELECT value FROM json_each(?))`;
+    params = [...params, JSON.stringify(tableIds)];
+  }
   const counts = db.prepare(`SELECT table_id, count(*) AS total FROM (${sql}) GROUP BY table_id`).all(...params);
   const totals = new Map(counts.map(row => [row.table_id, row.total]));
   const matchingIds = `SELECT id FROM (${sql}) WHERE table_id = ?`;
   const natural = newestPage(db, matchingIds);
 
-  return listTables(db, collectionId).map(table => {
+  return tables.map(table => {
     const tableId = table.id;
     const total = totals.get(tableId) ?? 0;
     const offset = Math.min(offsets[tableId] ?? 0, lastPageOffset(total, limit));
     let rows = [];
     if (total && sorts[tableId] != null) {
-      rows = orderedRows(db, table, matchingIds, [...params, tableId], { sort: sorts[tableId], limit, offset });
+      rows = orderedRows(db, table, matchingIds, [...params, tableId], { sort: sorts[tableId], limit, offset, total });
     } else if (total) {
       const ids = natural.all(...params, tableId, limit, offset).map(row => row.id);
       rows = readTableRows(db, table, ids);

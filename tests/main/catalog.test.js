@@ -111,6 +111,39 @@ test('группы сохраняют схемы, ищут вхождения и
   assert.throws(() => catalog.searchRecordGroups({ offsets: { [disks.id]: -1 } }), CatalogError);
 });
 
+test('страница выбранной группы сохраняет поиск по имени, поле, коллекцию и границы страницы', t => {
+  const { catalog } = fixture(t);
+  const documents = catalog.createTable({ name: 'Документы', fields: [{ label: 'Код', type: 'text' }] });
+  const other = catalog.createTable({ name: 'Другое', fields: [{ label: 'Код', type: 'text' }] });
+  const empty = catalog.createTable({ name: 'Пустой', fields: [{ label: 'Код', type: 'text' }] });
+  const first = catalog.saveRecord({ tableId: documents.id, values: { f_1: 'Акт-1' } });
+  catalog.saveRecord({ tableId: documents.id, values: { f_1: 'Акт-2' } });
+  catalog.saveRecord({ tableId: other.id, values: { f_1: 'Документы' } });
+  const collection = catalog.saveCollection({ name: 'Работа', tableIds: [documents.id] });
+  assert.deepEqual(catalog.searchRecordGroups({
+    tableIds: [documents.id], query: 'документ', collectionId: collection.id,
+    limit: 1, offsets: { [documents.id]: 99 },
+  }), [{ tableId: documents.id, total: 2, offset: 1, rows: [first] }]);
+  assert.deepEqual(catalog.searchRecordGroups({ tableIds: [documents.id], query: 'документ', field: 'Код' }),
+    [{ tableId: documents.id, total: 0, offset: 0, rows: [] }]);
+  assert.deepEqual(catalog.searchRecordGroups({ tableIds: [other.id], collectionId: collection.id }), []);
+  assert.deepEqual(catalog.searchRecordGroups({ tableIds: [empty.id] }),
+    [{ tableId: empty.id, total: 0, offset: 0, rows: [] }]);
+  assert.deepEqual(catalog.searchRecordGroups({ tableIds: [empty.id, documents.id], limit: 1 }).map(group => group.tableId),
+    [documents.id, empty.id]);
+  const ascending = { [documents.id]: { key: 'f_1', direction: 'asc' }, [other.id]: { key: 'missing', direction: 'asc' } };
+  assert.deepEqual(catalog.searchRecordGroups({ tableIds: [documents.id], sorts: ascending, limit: 1 })[0].rows, [first]);
+});
+
+test('выбор отдельных групп проверяет идентификаторы и не расширяет пустой список до всего каталога', t => {
+  const { catalog } = fixture(t);
+  const table = catalog.createTable({ name: 'Документы', fields: [{ label: 'Код', type: 'text' }] });
+  assert.deepEqual(catalog.searchRecordGroups({ tableIds: [] }), []);
+  for (const tableIds of [null, table.id, String(table.id), {}, Array(1), [0], [-1], [1.5], [String(table.id)], [table.id, table.id], [999]]) {
+    assert.throws(() => catalog.searchRecordGroups({ tableIds }), CatalogError);
+  }
+});
+
 test('редактирование и удаление синхронизируют типизированные данные и поиск', t => {
   const { catalog, db } = fixture(t);
   const table = catalog.createTable({ name: 'Кабели', fields: [

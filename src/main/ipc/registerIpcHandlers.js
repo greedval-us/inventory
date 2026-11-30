@@ -10,6 +10,11 @@ export function registerIpcHandlers({ ipcMain, dialog, getWindow, rendererUrl, s
   const picker = createDatabasePicker({ dialog, getWindow, services });
   const attachments = createAttachmentDialogs({ dialog, getWindow, services });
   const excelImport = createExcelImport({ dialog, getWindow, services });
+  async function chooseDatabase(action) {
+    const revision = services.databaseRevision;
+    try { return await action(); }
+    finally { if (services.databaseRevision !== revision) excelImport.reset(); }
+  }
   function handle(channel, action) {
     ipcMain.handle(channel, async (event, ...args) => {
       const window = getWindow();
@@ -29,8 +34,8 @@ export function registerIpcHandlers({ ipcMain, dialog, getWindow, rendererUrl, s
   }
 
   handle(CHANNELS.GET_INFO, () => services.info);
-  handle(CHANNELS.RELOCATE_DATABASE, picker.relocate);
-  handle(CHANNELS.OPEN_DATABASE, picker.open);
+  handle(CHANNELS.RELOCATE_DATABASE, () => chooseDatabase(picker.relocate));
+  handle(CHANNELS.OPEN_DATABASE, () => chooseDatabase(picker.open));
   handle(CHANNELS.EXPORT_EXCEL, createExcelExport({ dialog, getWindow, services }));
   handle(CHANNELS.OPEN_EXCEL_IMPORT, excelImport.open);
   handle(CHANNELS.CHECK_EXCEL_IMPORT, excelImport.check);

@@ -16,7 +16,7 @@ export const useRegistryStore = defineStore('registry', () => {
   const tableId = ref<number | null>(null);
   const collectionId = ref<number | null>(null);
   const ready = ref(false);
-  const { beginSearch, setOffset, groups, ...records } = useRegistryRecords(tableId, collectionId, sorts, ready);
+  const { beginSearch, clearRecords, setOffset, groups, ...records } = useRegistryRecords(tableId, collectionId, sorts, ready);
   const { field, query, loading, error, loadRows } = records;
   const scopedTables = computed(() => collectionId.value == null ? tables.value
     : tables.value.filter(table => table.collectionId === collectionId.value));
@@ -38,6 +38,12 @@ export const useRegistryStore = defineStore('registry', () => {
   });
   let opening = 0;
   let tablePreferences: Promise<unknown> | undefined;
+
+  function closeRegistry() {
+    opening++;
+    ready.value = false;
+    clearRecords();
+  }
 
   function loadTablePreferences() {
     return tablePreferences ??= Promise.all([loadSorts(), loadWidths()]).catch(cause => {
@@ -119,6 +125,6 @@ export const useRegistryStore = defineStore('registry', () => {
   return {
     ...records, tables, collections, collectionId, tableId, ready, schemaError, refreshTables,
     ...visibility, scopedTables, fieldLabels, visibleSections, hiddenMatchCount,
-    refreshAfterStructureChange, refreshAfterCopy, openRegistry, sorts, sortError, sortBy, columnWidths, widthError, resizeColumn,
+    refreshAfterStructureChange, refreshAfterCopy, openRegistry, closeRegistry, sorts, sortError, sortBy, columnWidths, widthError, resizeColumn,
   };
 });

@@ -61,7 +61,10 @@ function showNotice(message: string) {
   notice.value = message;
   noticeTimer = setTimeout(() => { notice.value = ''; }, 2800);
 }
-onBeforeUnmount(() => clearTimeout(noticeTimer));
+onBeforeUnmount(() => {
+  clearTimeout(noticeTimer);
+  store.closeRegistry();
+});
 
 function changeQuery(value: string) {
   if (scope.value !== 'section') {

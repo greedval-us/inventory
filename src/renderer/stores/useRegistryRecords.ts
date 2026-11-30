@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, type Ref } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, type Ref } from 'vue';
 import { DEFAULT_PAGE_SIZE, lastPageOffset } from '../../shared/registryPaging.js';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { errorMessage, type ColumnSort, type RecordGroup, type RegistryRow } from '../registry/catalog';
@@ -18,14 +18,28 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
   const error = ref('');
   const loading = ref(true);
   let revision = 0;
+  let pendingLoads = 0;
   let timer: ReturnType<typeof setTimeout>;
+
+  function clearRecords() {
+    clearTimeout(timer);
+    revision++;
+    rows.value = [];
+    groups.value = [];
+    offsets.value = {};
+    total.value = 0;
+    loading.value = false;
+  }
+  onScopeDispose(clearRecords);
 
   function setOffset(id: number, value: number) {
     offsets.value = { ...offsets.value, [id]: value };
   }
 
-  async function loadRows({ keepResults = false } = {}) {
+  async function loadRows({ keepResults = false, groupId }: { keepResults?: boolean; groupId?: number } = {}) {
+    if (!ready.value) return;
     const current = ++revision;
+    pendingLoads++;
     clearTimeout(timer);
     if (!keepResults) loading.value = true;
     error.value = '';
@@ -33,13 +47,18 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
       const filter = { field: field.value || null, query: query.value, limit: pageSize.value };
       const id = tableId.value;
       if (id === null) {
+        rows.value = [];
+        total.value = 0;
         const result: RecordGroup[] = await getDesktopApi().searchRecordGroups({
           ...filter, collectionId: collectionId.value, offsets: offsets.value, sorts: sorts.value,
+          ...(groupId === undefined ? {} : { tableIds: [groupId] }),
         });
         if (current !== revision) return;
-        groups.value = result;
-        offsets.value = Object.fromEntries(result.map(group => [group.tableId, group.offset]));
+        groups.value = groupId === undefined ? result
+          : groups.value.flatMap(group => group.tableId === groupId ? result : [group]);
+        offsets.value = Object.fromEntries(groups.value.map(group => [group.tableId, group.offset]));
       } else {
+        groups.value = [];
         const page = await getDesktopApi().searchRecords({
           ...filter, tableId: id, offset: offset.value, sort: sorts.value[id] ?? null,
         });
@@ -55,6 +74,7 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
     } catch (cause) {
       if (current === revision) error.value = errorMessage(cause, 'Не удалось прочитать записи.');
     } finally {
+      pendingLoads--;
       if (current === revision) loading.value = false;
     }
   }
@@ -85,7 +105,9 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
 
   function goToPage(id: number, direction: -1 | 1) {
     setOffset(id, Math.max(0, (offsets.value[id] ?? 0) + direction * pageSize.value));
-    return loadRows({ keepResults: true });
+    const groupId = tableId.value === null && !loading.value && !pendingLoads && groups.value.some(group => group.tableId === id)
+      ? id : undefined;
+    return loadRows({ keepResults: true, groupId });
   }
 
   function setPageSize(size: number) {
@@ -101,5 +123,5 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
   }
 
   return { rows, groups, total, offset, pageSize, field, query, error, loading, loadRows,
-    beginSearch, setOffset, selectField, search, resetSearch, goToPage, setPageSize };
+    beginSearch, clearRecords, setOffset, selectField, search, resetSearch, goToPage, setPageSize };
 }
