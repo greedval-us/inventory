@@ -343,6 +343,78 @@ test('коллекции объединяют выбранные разделы,
   assert.deepEqual(catalog.searchRecords({ query: '245' }).rows, [b, a]);
 });
 
+test('порядок коллекций сохраняется при повторном открытии, переименовании и добавлении коллекции', t => {
+  const { catalog, db } = fixture(t);
+  const create = name => catalog.saveCollection({ name, tableIds: [] });
+  const [a, b, c] = ['А', 'Б', 'В'].map(create);
+  catalog.moveCollection({ id: c.id, anchorId: a.id, placement: 'before' });
+  catalog.moveCollection({ id: a.id, anchorId: b.id, placement: 'after' });
+  catalog.moveCollection({ id: c.id, anchorId: c.id, placement: 'after' });
+  const renamed = catalog.saveCollection({ id: b.id, name: 'Склад', tableIds: [] });
+  const d = create('Г');
+  db.close();
+  assert.deepEqual(catalog.listCollections(), [c, renamed, a, d]);
+  for (const invalid of [{ anchorId: 999, placement: 'after' }, { anchorId: b.id, placement: 'bad' }]) {
+    assert.throws(() => catalog.moveCollection({ id: a.id, ...invalid }), CatalogError);
+  }
+  assert.deepEqual(catalog.listCollections(), [c, renamed, a, d]);
+});
+
+test('порядок разделов сохраняется внутри коллекций, между ними и вне коллекций', t => {
+  const { catalog, db } = fixture(t);
+  const group = catalog.saveCollection({ name: 'Склад', tableIds: [] });
+  const fields = [{ label: 'Код', type: 'text' }];
+  const create = (name, collectionId = null) => catalog.createTable({ name, fields, collectionId });
+  const a = create('А', group.id);
+  const b = create('Б');
+  const c = create('В', group.id);
+  const d = create('Г');
+  const ids = collectionId => catalog.listTables().filter(table => table.collectionId === collectionId).map(table => table.id);
+  catalog.moveTable({ id: c.id, collectionId: group.id, anchorId: a.id, placement: 'before' });
+  catalog.moveTable({ id: b.id, collectionId: group.id, anchorId: c.id, placement: 'after' });
+  assert.deepEqual(ids(group.id), [c.id, b.id, a.id]);
+  assert.deepEqual(catalog.searchRecordGroups({ collectionId: group.id }).map(row => row.tableId), [a.id, b.id, c.id]);
+  catalog.moveTable({ id: c.id, collectionId: null, anchorId: d.id, placement: 'after' });
+  catalog.moveTable({ id: d.id, collectionId: group.id });
+  catalog.moveTable({ id: b.id, collectionId: group.id });
+  assert.deepEqual(ids(group.id), [b.id, a.id, d.id]);
+  catalog.moveTable({ id: b.id, collectionId: null, anchorId: c.id, placement: 'before' });
+  catalog.moveTable({ id: c.id, collectionId: null, anchorId: b.id, placement: 'before' });
+  for (const invalid of [{ anchorId: a.id, placement: 'before' }, { anchorId: 999, placement: 'after' },
+    { anchorId: c.id }, { placement: 'after' }, { anchorId: c.id, placement: 'bad' }]) {
+    assert.throws(() => catalog.moveTable({ id: d.id, collectionId: null, ...invalid }), CatalogError);
+  }
+  catalog.moveTable({ id: d.id, collectionId: group.id, anchorId: a.id, placement: 'before' });
+  catalog.saveCollection({ id: group.id, name: 'Архив', tableIds: [a.id, d.id] });
+  catalog.updateTable({ id: d.id, name: 'Д', collectionId: group.id });
+  const copy = catalog.copyTableStructure({ sourceId: a.id, name: 'Копия' });
+  db.close();
+  assert.deepEqual(ids(group.id), [d.id, a.id, copy.id]);
+  assert.deepEqual(ids(null), [c.id, b.id]);
+});
+
+test('миграция порядка сохраняет прежний порядок разделов и коллекций с пропусками в ID', t => {
+  const { catalog, db } = fixture(t);
+  const previous = new DatabaseSync(db.filePath);
+  for (const migration of migrations.slice(0, 8)) previous.exec(migration);
+  previous.exec(`
+    PRAGMA application_id = 0x494e5654;
+    PRAGMA user_version = 8;
+    INSERT INTO catalog_collections(id, name, name_key) VALUES (12, 'Б', 'б'), (3, 'А', 'а');
+    INSERT INTO catalog_tables(id, name, name_key, fields, collection_id) VALUES
+      (28, 'В', 'в', '[]', 3), (4, 'А', 'а', '[]', 3), (10, 'Б', 'б', '[]', NULL);
+    UPDATE catalog_table_sequence SET last_id = 28;
+  `);
+  previous.close();
+  assert.deepEqual(catalog.listCollections().map(item => item.id), [3, 12]);
+  assert.deepEqual(catalog.listTables().map(item => item.id), [4, 10, 28]);
+  catalog.moveCollection({ id: 12, anchorId: 3, placement: 'before' });
+  catalog.moveTable({ id: 28, collectionId: 3, anchorId: 4, placement: 'before' });
+  db.close();
+  assert.deepEqual(catalog.listCollections().map(item => item.id), [12, 3]);
+  assert.deepEqual(catalog.listTables().filter(item => item.collectionId === 3).map(item => item.id), [28, 4]);
+});
+
 test('удаление раздела очищает его таблицу и поиск без повторной выдачи удалённого идентификатора', t => {
   const { db, catalog } = fixture(t);
   const fields = [{ label: 'Код', type: 'text' }];

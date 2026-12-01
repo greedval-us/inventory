@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
-import { ChevronLeft, ChevronRight, Images, Paperclip, Pencil, Trash2 } from 'lucide-vue-next';
+import { computed, ref, shallowRef } from 'vue';
+import { ChevronLeft, ChevronRight, Copy, Images, Paperclip, Pencil, Trash2 } from 'lucide-vue-next';
 import { normalizeHexColor } from '../../shared/colors.js';
 import { contrastingInk } from '../appearance/applyAppearance.js';
+import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { useRegistryStore } from '../stores/registryStore';
-import { displayCell, type Attachment, type RegistryRow, type TableField, type TableSchema } from './catalog';
+import { displayCell, errorMessage, type Attachment, type RegistryRow, type TableField, type TableSchema } from './catalog';
 import { PhotoPreviewDialog } from './asyncDialogs';
 import SortableColumnHeader from './SortableColumnHeader.vue';
 import { useColumnLayout } from './useColumnLayout';
@@ -13,8 +14,10 @@ const props = defineProps<{ table: TableSchema; rows: RegistryRow[]; total: numb
 const store = useRegistryStore();
 const sort = computed(() => store.sorts[props.table.id]);
 const { table: grid, layout, preview, cancel } = useColumnLayout(() => props.table, () => store.columnWidths[props.table.id]);
-const emit = defineEmits<{ edit: [row: RegistryRow]; remove: [row: RegistryRow] }>();
+const emit = defineEmits<{ edit: [row: RegistryRow]; copied: []; remove: [row: RegistryRow] }>();
 const photos = shallowRef<{ recordId: number; fieldKey: string; files: Attachment[] }>();
+const copying = ref(new Set<number>());
+const copyError = ref('');
 const colorFields = computed(() => props.table.fields.filter(field => field.type === 'color'));
 
 function rowStyle(row: RegistryRow) {
@@ -33,6 +36,21 @@ function openFiles(row: RegistryRow, field: TableField) {
   }
 }
 
+async function copy(row: RegistryRow) {
+  if (copying.value.has(row.id)) return;
+  copying.value.add(row.id);
+  copyError.value = '';
+  try {
+    await getDesktopApi().copyRecord({ tableId: row.tableId, id: row.id });
+    await store.loadRows({ keepResults: true });
+    emit('copied');
+  } catch (cause) {
+    copyError.value = errorMessage(cause, 'Не удалось скопировать запись.');
+  } finally {
+    copying.value.delete(row.id);
+  }
+}
+
 function resize(key: string, width: number) {
   preview(key, width);
   store.resizeColumn(props.table.id, key, width);
@@ -43,6 +61,7 @@ function resize(key: string, width: number) {
 <template>
   <p v-if="store.sortError?.tableId === table.id" role="alert" class="form-error">{{ store.sortError.message }}</p>
   <p v-if="store.widthError?.tableId === table.id" role="alert" class="form-error">{{ store.widthError.message }}</p>
+  <p v-if="copyError" role="alert" class="form-error">{{ copyError }}</p>
   <nav v-if="total > pageSize" class="grid-pagination" :aria-label="'Страницы раздела «' + table.name + '»'">
     <span aria-live="polite" aria-atomic="true">{{ offset + 1 }}–{{ offset + rows.length }} из {{ total }}</span>
     <div class="pager">
@@ -82,6 +101,8 @@ function resize(key: string, width: number) {
         <td class="row-actions"><div>
           <button type="button" class="icon-button" data-action="edit-record"
             :aria-label="'Редактировать запись ' + row.id" title="Редактировать запись" @click="emit('edit', row)"><Pencil :size="14" /></button>
+          <button type="button" class="icon-button" data-action="copy-record" :disabled="copying.has(row.id)"
+            :aria-label="'Копировать запись ' + row.id" title="Копировать запись" @click="copy(row)"><Copy :size="14" aria-hidden="true" /></button>
           <button type="button" class="icon-button" data-action="delete-record"
             :aria-label="'Удалить запись ' + row.id" title="Удалить запись" @click="emit('remove', row)"><Trash2 :size="14" /></button>
         </div></td>

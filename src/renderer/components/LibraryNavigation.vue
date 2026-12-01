@@ -2,58 +2,67 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ChevronRight, FolderOutput, Trash2 } from 'lucide-vue-next';
+import { normalizeLabel } from '../../shared/catalogFields.js';
 import DesignIcon from '../appearance/DesignIcon.vue';
-import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { useRegistryStore } from '../stores/registryStore';
 import { errorMessage, type TableSchema } from '../registry/catalog';
-import { useSectionDrag } from './useSectionDrag';
+import SidebarSectionSearch from './SidebarSectionSearch.vue';
+import { useSectionDrag, type DropRegion } from './useSectionDrag';
 
 const emit = defineEmits<{ navigate: []; createCollection: []; deleteSection: [table: TableSchema] }>();
 const registry = useRegistryStore();
 const route = useRoute();
 const collapsed = ref(new Set<number>());
-const { dragged, hovered, start, finish, over, leave, take } = useSectionDrag();
+const sectionQuery = ref('');
+const searchTerm = computed(() => normalizeLabel(sectionQuery.value));
+const { draggedSection, hovered, start, finish, over, leave, take, placementClass, overGroup } = useSectionDrag();
 const moving = ref(false);
 const moveError = ref('');
 
 const sectionsByCollection = computed(() => {
   const groups = new Map<number | null, TableSchema[]>();
-  for (const section of registry.tables) {
+  for (const section of registry.sidebarTables) {
+    if (searchTerm.value && !normalizeLabel(section.name).includes(searchTerm.value)) continue;
     const id = section.collectionId ?? null;
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id)!.push(section);
   }
   return groups;
 });
+const visibleCollections = computed(() => searchTerm.value
+  ? registry.sidebarCollections.filter(collection => sectionsByCollection.value.has(collection.id))
+  : registry.sidebarCollections);
 const currentCollection = computed(() => {
   if (route.name === 'collection') return Number(route.params.id);
   if (route.name === 'section') return registry.tables.find(table => table.id === Number(route.params.id))?.collectionId;
   if (route.name === 'new-section' && route.query.collection) return Number(route.query.collection);
   return null;
 });
-watch([currentCollection, () => route.path], ([id]) => { if (id) collapsed.value.delete(id); });
+watch([currentCollection, () => route.path], ([id]) => { if (id && !searchTerm.value) collapsed.value.delete(id); });
 
 function toggleCollection(id: number) {
   if (collapsed.value.has(id)) collapsed.value.delete(id);
   else collapsed.value.add(id);
 }
 
-async function drop(event: DragEvent, target: number | 'ungroup' | 'delete') {
-  const table = take(event, target);
-  if (!table || moving.value) return;
+async function drop(event: DragEvent, target: DropRegion) {
+  const action = take(event, target);
+  if (!action || moving.value) return;
   moveError.value = '';
-  if (target === 'delete') {
-    emit('deleteSection', table);
+  if (action.kind === 'delete') {
+    emit('deleteSection', action.table);
     return;
   }
-  const collectionId = target === 'ungroup' ? null : target;
   moving.value = true;
   try {
-    await getDesktopApi().moveTable({ id: table.id, collectionId });
-    if (collectionId !== null) collapsed.value.delete(collectionId);
-    await registry.refreshAfterStructureChange();
+    if (action.kind === 'collection') {
+      await registry.moveCollection(action.move);
+    } else {
+      await registry.moveSection(action.move);
+      if (!searchTerm.value && action.move.collectionId !== null) collapsed.value.delete(action.move.collectionId);
+    }
   } catch (cause) {
-    moveError.value = errorMessage(cause, 'Не удалось переместить раздел.');
+    moveError.value = errorMessage(cause, action.kind === 'collection' ? 'Не удалось переместить коллекцию.' : 'Не удалось переместить раздел.');
   } finally {
     moving.value = false;
   }
@@ -62,54 +71,59 @@ async function drop(event: DragEvent, target: number | 'ungroup' | 'delete') {
 
 <template>
   <div class="library-navigation" @dragend="finish">
-    <div class="library-tree">
-      <template v-if="registry.collections.length">
+    <SidebarSectionSearch v-model="sectionQuery" />
+    <div id="sidebar-section-tree" class="library-tree">
+      <template v-if="visibleCollections.length">
         <h2>Коллекции</h2>
-        <div v-for="collection in registry.collections" :key="collection.id" :data-collection-id="collection.id"
+        <div v-for="collection in visibleCollections" :key="collection.id" :data-collection-id="collection.id"
           :data-drop-collection="collection.id" class="collection-node"
-          :class="{ 'drop-ready': dragged && dragged.collectionId !== collection.id, 'drop-over': hovered === collection.id }"
+          :class="[placementClass('collection', collection.id), { 'drop-ready': draggedSection && draggedSection.collectionId !== collection.id, 'drop-over': overGroup(collection.id) }]"
           @dragover="over($event, collection.id)" @dragleave="leave" @drop="drop($event, collection.id)">
           <div class="collection-heading">
             <RouterLink class="nav-item" :title="collection.name" data-action="open-collection"
+              :data-drag-collection="collection.id" :draggable="!moving" @dragstart="start($event, collection)"
               :to="{ name: 'collection', params: { id: collection.id } }" @click="emit('navigate')">
               <DesignIcon name="collection" /><span>{{ collection.name }}</span>
             </RouterLink>
-            <button v-if="sectionsByCollection.has(collection.id)" type="button" class="disclosure" data-action="toggle-collection"
+            <button v-if="!searchTerm && sectionsByCollection.has(collection.id)" type="button" class="disclosure" data-action="toggle-collection"
               :aria-expanded="!collapsed.has(collection.id)" :aria-controls="'nav-collection-' + collection.id"
               :aria-label="(collapsed.has(collection.id) ? 'Развернуть' : 'Свернуть') + ' коллекцию «' + collection.name + '»'"
               @click="toggleCollection(collection.id)">
               <ChevronRight :size="13" aria-hidden="true" />
             </button>
           </div>
-          <div v-if="sectionsByCollection.has(collection.id)" v-show="!collapsed.has(collection.id)"
+          <div v-if="sectionsByCollection.has(collection.id)" v-show="searchTerm || !collapsed.has(collection.id)"
             :id="'nav-collection-' + collection.id" class="collection-sections">
             <RouterLink v-for="table in sectionsByCollection.get(collection.id)" :key="table.id" class="nav-item"
               :title="table.name" :data-drag-section="table.id" :draggable="!moving" @dragstart="start($event, table)"
+              :class="placementClass('section', table.id)" @dragover="over($event, table)" @dragleave="leave" @drop="drop($event, table)"
               :to="{ name: 'section', params: { id: table.id } }" @click="emit('navigate')">
               <DesignIcon name="section" :size="14" /><span>{{ table.name }}</span>
             </RouterLink>
           </div>
         </div>
       </template>
-      <div v-if="sectionsByCollection.has(null) || !registry.collections.length" class="ungrouped-node"
-        :class="{ 'drop-over': hovered === 'ungroup' }"
-        @dragover="over($event, 'ungroup')" @dragleave="leave" @drop="drop($event, 'ungroup')">
+      <div v-if="sectionsByCollection.has(null) || (!searchTerm && !registry.collections.length)" class="ungrouped-node"
+        :class="{ 'drop-over': overGroup(null) }"
+        @dragover="over($event, null)" @dragleave="leave" @drop="drop($event, null)">
         <h2>{{ registry.collections.length ? 'Без коллекции' : 'Разделы' }}</h2>
         <RouterLink v-for="table in sectionsByCollection.get(null)" :key="table.id" class="nav-item"
           :title="table.name" :data-drag-section="table.id" :draggable="!moving" @dragstart="start($event, table)"
+          :class="placementClass('section', table.id)" @dragover="over($event, table)" @dragleave="leave" @drop="drop($event, table)"
           :to="{ name: 'section', params: { id: table.id } }" @click="emit('navigate')">
           <DesignIcon name="section" /><span>{{ table.name }}</span>
         </RouterLink>
       </div>
+      <p v-if="searchTerm && !sectionsByCollection.size" class="search-empty" role="status">Разделы не найдены</p>
     </div>
-    <div v-if="dragged" class="library-actions drop-actions">
-      <div v-if="dragged.collectionId !== null" class="drop-action" data-action="ungroup-dragged-section"
-        :class="{ 'drop-over': hovered === 'ungroup' }"
-        @dragover="over($event, 'ungroup')" @dragleave="leave" @drop="drop($event, 'ungroup')">
+    <div v-if="draggedSection" class="library-actions drop-actions">
+      <div v-if="draggedSection.collectionId !== null" class="drop-action" data-action="ungroup-dragged-section"
+        :class="{ 'drop-over': overGroup(null) }"
+        @dragover="over($event, null)" @dragleave="leave" @drop="drop($event, null)">
         <FolderOutput :size="15" aria-hidden="true" /><span>Без коллекции</span>
       </div>
       <div class="drop-action delete-drop" data-action="delete-dragged-section"
-        :class="{ 'drop-over': hovered === 'delete' }"
+        :class="{ 'drop-over': hovered?.kind === 'delete' }"
         @dragover="over($event, 'delete')" @dragleave="leave" @drop="drop($event, 'delete')">
         <Trash2 :size="15" aria-hidden="true" /><span>Удалить раздел…</span>
       </div>
@@ -131,12 +145,21 @@ async function drop(event: DragEvent, target: number | 'ungroup' | 'delete') {
 <style scoped>
 .library-navigation { display: flex; flex-direction: column; min-height: 0; margin-block: 20px 8px; }
 .library-tree { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1px; min-height: 0; overflow: auto; }
+.search-empty { margin: 3px 10px 8px; color: var(--muted); font-size: 0.9286rem; }
 h2 { margin: 0 10px 5px; font-size: 0.8214rem; font-weight: 640; color: var(--muted); letter-spacing: .005em; }
 .collection-node + .ungrouped-node { margin-top: 12px; }
 .collection-node, .ungrouped-node { border-radius: 7px; }
 .drop-ready > .collection-heading { outline: 1px dashed var(--line); outline-offset: -1px; border-radius: inherit; }
 .drop-over { background: var(--tint); outline: 2px solid var(--accent); outline-offset: -2px; }
 .drop-over > .collection-heading { outline: 0; }
+.drop-before, .drop-after { position: relative; }
+.drop-before::before, .drop-after::after {
+  content: ''; position: absolute; z-index: 1; inset-inline: 2px; height: 3px;
+  border-radius: 2px; background: var(--accent); pointer-events: none;
+}
+.drop-before::before { top: 0; }
+.drop-after::after { bottom: 0; }
+.nav-item[draggable="true"] { cursor: grab; }
 .drop-actions { gap: 4px; }
 .drop-action { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 5px 9px; border: 1px dashed var(--line); border-radius: 7px; color: var(--accent); font-size: 0.9286rem; }
 .delete-drop { color: var(--danger); }

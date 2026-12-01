@@ -1,6 +1,6 @@
-import { deleteCollection, listCollections, saveCollection } from './collections.js';
+import { deleteCollection, listCollections, moveCollection, saveCollection } from './collections.js';
 import { copyTableStructure, deleteTable, getFileField, getTable, insertTable, listTables, moveTable, previewFieldOptions, updateTable } from './tables.js';
-import { deleteRecord, importRecords, saveRecord } from './records.js';
+import { copyRecord, deleteRecord, importRecords, saveRecord } from './records.js';
 import { searchRecordGroups, searchRecords } from './search.js';
 import { exportSheets } from './exportSheets.js';
 import { listTableSorts, setTableSort } from './tableSorts.js';
@@ -22,7 +22,7 @@ function transaction(db, begin, operation) {
 
 export function createCatalog(database, { resolveStaged } = {}) {
   const read = operation => input => transaction(database.open(), 'BEGIN', db => operation(db, input));
-  const write = operation => input => transaction(database.open(), 'BEGIN IMMEDIATE', db => operation(db, input));
+  const write = operation => (...args) => transaction(database.open(), 'BEGIN IMMEDIATE', db => operation(db, ...args));
   return {
     listTables: () => listTables(database.open()),
     getTable: read(getTable),
@@ -31,16 +31,17 @@ export function createCatalog(database, { resolveStaged } = {}) {
     listColumnWidths: () => listColumnWidths(database.open()),
     setColumnWidth: write(setColumnWidth),
     createTable: write(insertTable),
-    copyTableStructure: (input, getFileCopies) => transaction(database.open(), 'BEGIN IMMEDIATE',
-      db => copyTableStructure(db, input, getFileCopies)),
+    copyTableStructure: write(copyTableStructure),
     updateTable: write(updateTable),
     previewFieldOptions: read(previewFieldOptions),
     moveTable: write(moveTable),
     deleteTable: write(deleteTable),
     listCollections: () => listCollections(database.open()),
+    moveCollection: write(moveCollection),
     saveCollection: write(saveCollection),
     deleteCollection: input => deleteCollection(database.open(), input),
     saveRecord: write((db, input) => saveRecord(db, input, resolveStaged)),
+    copyRecord: write(copyRecord),
     importRecords: write(importRecords),
     deleteRecord: input => deleteRecord(database.open(), input),
     searchRecords: read(searchRecords),

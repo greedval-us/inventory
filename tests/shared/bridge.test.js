@@ -7,8 +7,8 @@ import { DEFAULT_APPEARANCE } from '../../src/shared/settings.js';
 test('bridge предоставляет только операции приложения и проверяет настройки перед IPC', async () => {
   const bridge = createBridge(async (...args) => args);
   assert.deepEqual(Object.keys(bridge).sort(), [
-    'copyTableStructure', 'createTable', 'deleteCollection', 'deleteRecord', 'deleteTable', 'exportExcel', 'getAppearance', 'getInfo', 'getTheme',
-    'listCollections', 'listColumnWidths', 'listTableSorts', 'listTables', 'moveTable', 'openDatabase', 'previewFieldOptions', 'relocateDatabase', 'saveCollection', 'saveRecord',
+    'copyRecord', 'copyTableStructure', 'createDatabase', 'createTable', 'deleteCollection', 'deleteRecord', 'deleteTable', 'exportExcel', 'getAppearance', 'getInfo', 'getTheme',
+    'listCollections', 'listColumnWidths', 'listTableSorts', 'listTables', 'moveCollection', 'moveTable', 'openDatabase', 'previewFieldOptions', 'relocateDatabase', 'saveCollection', 'saveRecord',
     'searchRecordGroups', 'searchRecords', 'setAppearance', 'setColumnWidth', 'setTableSort', 'setTheme', 'updateTable',
     'pickAttachments', 'discardAttachments', 'saveAttachmentAs', 'previewAttachment',
     'getAttachmentFolder', 'chooseAttachmentFolder', 'resetAttachmentFolder',
@@ -17,6 +17,7 @@ test('bridge предоставляет только операции прило
   assert.deepEqual(await bridge.getInfo(), [CHANNELS.GET_INFO]);
   assert.deepEqual(await bridge.relocateDatabase('/unused/path'), [CHANNELS.RELOCATE_DATABASE]);
   assert.deepEqual(await bridge.openDatabase('/unused/file'), [CHANNELS.OPEN_DATABASE]);
+  assert.deepEqual(await bridge.createDatabase('/unused/file'), [CHANNELS.CREATE_DATABASE]);
   assert.deepEqual(await bridge.chooseAttachmentFolder('/unused'), [CHANNELS.CHOOSE_ATTACHMENT_FOLDER]);
   assert.deepEqual(await bridge.resetAttachmentFolder('/unused'), [CHANNELS.RESET_ATTACHMENT_FOLDER]);
   assert.deepEqual(await bridge.pickAttachments({ tableId: 1, fieldKey: 'f_1' }, '/unused/file'), [
@@ -53,6 +54,8 @@ test('bridge предоставляет только операции прило
   assert.deepEqual(await bridge.previewFieldOptions(field), [CHANNELS.PREVIEW_FIELD_OPTIONS, field]);
   const move = { id: 1, collectionId: null };
   assert.deepEqual(await bridge.moveTable(move), [CHANNELS.MOVE_TABLE, move]);
+  const relative = { id: 2, anchorId: 3, placement: 'before' };
+  assert.deepEqual(await bridge.moveCollection(relative), [CHANNELS.MOVE_COLLECTION, relative]);
   assert.deepEqual(await bridge.deleteTable({ id: 1 }), [CHANNELS.DELETE_TABLE, { id: 1 }]);
   assert.deepEqual(await bridge.listCollections(), [CHANNELS.LIST_COLLECTIONS]);
   const collection = { name: 'Бухгалтерия', tableIds: [1] };
@@ -65,5 +68,6 @@ test('bridge предоставляет только операции прило
   const record = { tableId: 2, id: 7, values: { f_1: 'Акт-53' } };
   assert.deepEqual(await bridge.saveRecord(record), [CHANNELS.SAVE_RECORD, record]);
   const identity = { tableId: 2, id: 7 };
+  assert.deepEqual(await bridge.copyRecord(identity), [CHANNELS.COPY_RECORD, identity]);
   assert.deepEqual(await bridge.deleteRecord(identity), [CHANNELS.DELETE_RECORD, identity]);
 });

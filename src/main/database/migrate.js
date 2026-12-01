@@ -11,9 +11,9 @@ function readHeader(db) {
 
 function checkExistingSchema(db) {
   db.prepare('SELECT key, value FROM app_settings');
-  db.prepare('SELECT id, name, name_key, description, fields, collection_id, last_field_id FROM catalog_tables');
+  db.prepare('SELECT id, name, name_key, description, fields, collection_id, last_field_id, position FROM catalog_tables');
   db.prepare('SELECT id, table_id, search_values FROM catalog_records');
-  db.prepare('SELECT id, name, name_key FROM catalog_collections');
+  db.prepare('SELECT id, name, name_key, position FROM catalog_collections');
   db.prepare('SELECT singleton, last_id FROM catalog_table_sequence');
   db.prepare('SELECT table_id, field_key, direction FROM catalog_table_sorts');
   db.prepare('SELECT table_id, field_key, width FROM catalog_column_widths');

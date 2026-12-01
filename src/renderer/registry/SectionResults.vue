@@ -6,7 +6,7 @@ import type { RegistryRow } from './catalog';
 import RecordGrid from './RecordGrid.vue';
 
 const store = useRegistryStore();
-const emit = defineEmits<{ edit: [row: RegistryRow]; remove: [row: RegistryRow] }>();
+const emit = defineEmits<{ edit: [row: RegistryRow]; copied: []; remove: [row: RegistryRow] }>();
 const plurals = new Intl.PluralRules('ru');
 function recordCount(total: number) {
   const form = plurals.select(total);
@@ -30,7 +30,7 @@ function recordCount(total: number) {
         <span class="group-count">{{ recordCount(group.total) }}</span>
       </header>
       <RecordGrid :table="group.table" :rows="group.rows" :total="group.total" :offset="group.offset" :page-size="store.pageSize"
-        @edit="emit('edit', $event)" @remove="emit('remove', $event)" />
+        @edit="emit('edit', $event)" @copied="emit('copied')" @remove="emit('remove', $event)" />
     </section>
   </div>
   <div v-else-if="!store.hiddenMatchCount" class="registry-empty">

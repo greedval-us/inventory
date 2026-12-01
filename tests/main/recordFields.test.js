@@ -11,6 +11,27 @@ function fixture(t) {
   return createCatalog(database);
 }
 
+test('копия записи сохраняет исторические значения и доступна для поиска в том же разделе', t => {
+  const catalog = fixture(t);
+  const table = catalog.createTable({ name: 'Приборы', fields: [
+    { label: 'Код', type: 'text' }, { label: 'Комментарий', type: 'text' },
+    { label: 'Остаток', type: 'number' }, { label: 'Проверен', type: 'checkbox' },
+  ] });
+  const values = { f_1: 'ТК\0-324', f_2: null, f_3: 0, f_4: false };
+  const source = catalog.saveRecord({ tableId: table.id, values });
+  catalog.updateTable({ id: table.id, fields: table.fields.map(field => ({ ...field, required: true })) });
+  const another = catalog.createTable({ name: 'Другое', fields: table.fields });
+
+  assert.throws(() => catalog.copyRecord({ tableId: another.id, id: source.id }), /Запись не найдена/);
+  assert.throws(() => catalog.copyRecord({ tableId: table.id, id: 0 }), CatalogError);
+  const copy = catalog.copyRecord({ tableId: table.id, id: source.id });
+  assert.notEqual(copy.id, source.id);
+  assert.equal(copy.tableId, table.id);
+  assert.deepEqual(catalog.searchRecords({ tableId: table.id, query: '324' }).rows.map(row => row.values), [values, values]);
+  catalog.deleteRecord({ tableId: table.id, id: source.id });
+  assert.deepEqual(catalog.searchRecords().rows, [{ ...source, id: copy.id }]);
+});
+
 test('цвет строки сохраняется как шестизначный HEX, очищается и проверяется перед записью', t => {
   const catalog = fixture(t);
   const table = catalog.createTable({ name: 'Цвета', fields: [

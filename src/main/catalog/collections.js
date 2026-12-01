@@ -1,16 +1,27 @@
 import { CatalogError } from '../../shared/catalogError.js';
 import { normalizeLabel } from '../../shared/catalogFields.js';
 import { label, positiveId } from './schema.js';
+import { placeRelative } from './navigationOrder.js';
 
 export function listCollections(db) {
-  return db.prepare('SELECT id, name FROM catalog_collections ORDER BY id').all().map(({ id, name }) => ({ id, name }));
+  return db.prepare('SELECT id, name FROM catalog_collections ORDER BY position, id').all().map(({ id, name }) => ({ id, name }));
+}
+
+function collectionRow(db, id) {
+  const row = db.prepare('SELECT id, name, position FROM catalog_collections WHERE id = ?').get(positiveId(id));
+  if (!row) throw new CatalogError('Коллекция не найдена.');
+  return row;
 }
 
 export function requireCollection(db, id) {
-  if (!db.prepare('SELECT 1 FROM catalog_collections WHERE id = ?').get(positiveId(id))) {
-    throw new CatalogError('Коллекция не найдена.');
-  }
-  return id;
+  return collectionRow(db, id).id;
+}
+
+export function moveCollection(db, input) {
+  const item = collectionRow(db, input?.id);
+  const anchor = collectionRow(db, input.anchorId);
+  placeRelative(db, 'catalog_collections', item, anchor, input.placement);
+  return { id: item.id, name: item.name };
 }
 
 export function saveCollection(db, input) {
@@ -23,7 +34,8 @@ export function saveCollection(db, input) {
     throw new CatalogError(`Коллекция «${name}» уже существует.`);
   }
   if (id === null) {
-    const row = db.prepare('INSERT INTO catalog_collections(name, name_key) VALUES (?, ?)').run(name, nameKey);
+    const row = db.prepare(`INSERT INTO catalog_collections(name, name_key, position)
+      SELECT ?, ?, COALESCE(MAX(position), 0) + 1 FROM catalog_collections`).run(name, nameKey);
     id = Number(row.lastInsertRowid);
   } else {
     db.prepare('UPDATE catalog_collections SET name = ?, name_key = ? WHERE id = ?').run(name, nameKey, id);

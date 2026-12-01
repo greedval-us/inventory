@@ -6,6 +6,7 @@ export function createBridge(invoke) {
     getInfo: () => invoke(CHANNELS.GET_INFO),
     relocateDatabase: () => invoke(CHANNELS.RELOCATE_DATABASE),
     openDatabase: () => invoke(CHANNELS.OPEN_DATABASE),
+    createDatabase: () => invoke(CHANNELS.CREATE_DATABASE),
     exportExcel: selection => invoke(CHANNELS.EXPORT_EXCEL, selection),
     openExcelImport: input => invoke(CHANNELS.OPEN_EXCEL_IMPORT, input),
     checkExcelImport: input => invoke(CHANNELS.CHECK_EXCEL_IMPORT, input),

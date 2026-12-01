@@ -1,7 +1,7 @@
 import { CatalogError } from '../../shared/catalogError.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, lastPageOffset } from '../../shared/registryPaging.js';
 import { requireCollection } from './collections.js';
-import { getTable, listTables } from './tables.js';
+import { getTable, listSearchTables } from './tables.js';
 import { positiveId } from './schema.js';
 import { matchingRecords } from './searchFilter.js';
 import { newestPage, orderedRows, readPage, readTableRows } from './recordPages.js';
@@ -48,7 +48,7 @@ export function searchRecordGroups(db, { collectionId, tableIds, query, field, o
   }
 
   if (collectionId != null) requireCollection(db, collectionId);
-  const tables = tableIds === undefined ? listTables(db, collectionId) : tableIds.map(id => getTable(db, id))
+  const tables = tableIds === undefined ? listSearchTables(db, collectionId) : tableIds.map(id => getTable(db, id))
     .filter(table => collectionId == null || table.collectionId === collectionId).sort((left, right) => left.id - right.id);
   let { sql, params } = matchingRecords({ collectionId, query, field });
   if (tableIds !== undefined) {

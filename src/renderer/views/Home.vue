@@ -78,6 +78,9 @@ function edit(row: RegistryRow | null) {
   record.value = row;
   editing.value = true;
 }
+function copied() {
+  showNotice('Запись скопирована.');
+}
 async function saved(tableId: number) {
   editing.value = false;
   if (store.tableId != null && store.tableId !== tableId) {
@@ -130,15 +133,15 @@ async function imported(added: number) {
         <p>Добавьте раздел и задайте поля для записей.</p>
         <RouterLink :to="{ name: 'new-section' }" class="primary"><DesignIcon name="add" :size="15" />Создать раздел</RouterLink>
       </div>
-      <SectionResults v-else-if="requestedId == null" @edit="edit" @remove="deleting = $event" />
+      <SectionResults v-else-if="requestedId == null" @edit="edit" @copied="copied" @remove="deleting = $event" />
       <div v-else-if="!store.rows.length && store.query" class="registry-empty">
         <SearchX class="empty-symbol" :size="26" aria-hidden="true" />
         <h2>Совпадений нет</h2>
         <p>Измените запрос или выберите другое поле.</p>
       </div>
       <div v-else-if="selected" class="registry-card">
-        <RecordGrid :table="selected" :rows="store.rows" :total="store.total" :offset="store.offset"
-          :page-size="store.pageSize" @edit="edit" @remove="deleting = $event" />
+        <RecordGrid :key="selected.id" :table="selected" :rows="store.rows" :total="store.total" :offset="store.offset"
+          :page-size="store.pageSize" @edit="edit" @copied="copied" @remove="deleting = $event" />
       </div>
     </div>
     <Transition name="registry-toast">

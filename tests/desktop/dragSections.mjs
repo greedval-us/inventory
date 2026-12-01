@@ -24,24 +24,30 @@ function measureSectionLink(sourceSelector) {
 }
 
 // Dispatch Chromium DragEvents with a single transfer, as in one pointer gesture.
-async function performDrop(sourceSelector, targetSelector, external, measureHover) {
+export async function performDrop(sourceSelector, targetSelector, external = false, measureHover, targetFraction = 0.5) {
   const source = document.querySelector(sourceSelector);
   const transfer = new DataTransfer();
-  const event = name => new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer: transfer });
+  function event(name, element, fraction = 0.5) {
+    const rect = element.getBoundingClientRect();
+    return new DragEvent(name, {
+      bubbles: true, cancelable: true, dataTransfer: transfer,
+      clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * fraction,
+    });
+  }
   if (external) {
     transfer.setData('text/plain', source.title);
   } else {
-    source.dispatchEvent(event('dragstart'));
+    source.dispatchEvent(event('dragstart', source));
     await Promise.resolve();
   }
   const target = document.querySelector(targetSelector);
   if (!target) throw new Error('Не найдена область переноса ' + targetSelector);
-  const over = event('dragover');
+  const over = event('dragover', target, targetFraction);
   target.dispatchEvent(over);
   await Promise.resolve();
   const hover = measureHover?.(sourceSelector);
-  target.dispatchEvent(event('drop'));
-  if (!external) source.dispatchEvent(event('dragend'));
+  target.dispatchEvent(event('drop', target, targetFraction));
+  if (!external) source.dispatchEvent(event('dragend', source));
   return { accepted: over.defaultPrevented, hover };
 }
 

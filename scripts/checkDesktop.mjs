@@ -11,6 +11,7 @@ const fixture = fileURLToPath(new URL('../tests/desktop/smoke.mjs', import.meta.
 // Windows runners can supply an 8.3 alias in TEMP. Database and attachment pickers return full paths.
 const temporaryRoot = realpathSync.native(tmpdir());
 const profile = mkdtempSync(join(temporaryRoot, 'inventory-desktop-'));
+const sidebarProfile = mkdtempSync(join(profile, 'sidebar-'));
 const environment = { ...process.env, TEMP: temporaryRoot, TMP: temporaryRoot, TMPDIR: temporaryRoot };
 delete environment.ELECTRON_RUN_AS_NODE;
 delete environment.INVENTORY_DEV_SERVER_URL;
@@ -22,14 +23,15 @@ try {
     'designThemes', 'designThemesRestart',
     'widths', 'widthsRestart', 'copySection', 'copySectionRestart',
     'databaseRelocate', 'databaseReopen', 'databaseRestored', 'excelExport', 'collectionFilter',
-    'attachments', 'attachmentsRestart', 'photoPreview', 'excelImport',
+    'attachments', 'attachmentsRestart', 'photoPreview', 'excelImport', 'sidebarOrder', 'sidebarOrderRestart',
   ]) {
-    const result = spawnSync(electron, [fixture, `--user-data-dir=${profile}`, phase], {
+    const phaseProfile = phase.startsWith('sidebarOrder') ? sidebarProfile : profile;
+    const result = spawnSync(electron, [fixture, `--user-data-dir=${phaseProfile}`, phase], {
       env: environment,
       windowsHide: true,
       encoding: 'utf8',
-      // Photo preview starts the Windows Imaging Component decoder twice.
-      timeout: phase === 'photoPreview' ? 60000 : 30000,
+      // Initial setup exercises the full record lifecycle. Photo preview starts the WIC decoder twice.
+      timeout: phase === 'initial' || phase === 'photoPreview' ? 60000 : 30000,
     });
     const transcript = [`Electron: ${phase}`, result.stdout, result.stderr].join('\n');
     if (result.error) throw new Error(transcript, { cause: result.error });

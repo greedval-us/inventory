@@ -6,6 +6,7 @@ import { acceptsAttachment } from '../../shared/attachmentKinds.js';
 import { createCatalog } from '../catalog/createCatalog.js';
 import { listAttachments, tableAttachments } from '../catalog/attachments.js';
 import { prepareTableCopy } from '../catalog/tables.js';
+import { positiveId } from '../catalog/schema.js';
 import { absolutePath, sameFile } from '../database/databaseFiles.js';
 import {
   checkedBlob, decodeState, draftPath, folderOf, objectPath, openFolder, readState, recoverDrafts, removeFile, requireId,
@@ -99,12 +100,23 @@ export class AttachmentStorage {
     finally { this.#moving = false; }
   }
 
-  async copyTableWithRecords(input) {
+  copyTableWithRecords(input) {
+    return this.#copyWithAttachments(db => {
+      const { source } = prepareTableCopy(db, input);
+      return tableAttachments(db, source.id);
+    }, getCopies => this.catalog.copyTableStructure(input, getCopies), 'Не удалось скопировать раздел.');
+  }
+
+  copyRecord(input) {
+    return this.#copyWithAttachments(
+      db => tableAttachments(db, positiveId(input?.tableId), positiveId(input?.id)),
+      getCopies => this.catalog.copyRecord(input, getCopies), 'Не удалось скопировать запись.');
+  }
+
+  async #copyWithAttachments(getFiles, commit, errorMessage) {
     if (this.#moving) throw new CatalogError('Дождитесь переноса вложений.');
-    const db = this.#database.open();
-    const { source } = prepareTableCopy(db, input);
-    const files = tableAttachments(db, source.id);
-    if (!files.length) return this.catalog.copyTableStructure(input);
+    const files = getFiles(this.#database.open());
+    if (!files.length) return commit();
     const copies = new Map();
     let state;
     let committed = false;
@@ -120,13 +132,13 @@ export class AttachmentStorage {
         checkedBlob(folder, { ...file, id });
       }
       if (this.#closed) throw new CatalogError('Окно программы уже закрыто.');
-      const result = this.catalog.copyTableStructure(input, () => {
+      const result = commit(() => {
         if (readState(this.#database)?.id !== state.id) throw new CatalogError('Папка вложений изменилась. Повторите копирование.');
         return copies;
       });
       committed = true;
       return result;
-    } catch (error) { throw report(error, 'Не удалось скопировать раздел. Проверьте папку вложений и права на запись.'); }
+    } catch (error) { throw report(error, errorMessage + ' Проверьте папку вложений и права на запись.'); }
     finally {
       for (const id of copies.values()) quietly(() => this.#removeDraft(state, id, !committed));
       this.#active--;

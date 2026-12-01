@@ -32,11 +32,13 @@ export function createApplicationServices({ userData, name, version }) {
     get databaseRevision() { return databaseRevision; },
     relocateDatabase: folder => selectDatabase('relocate', folder),
     openDatabase: file => selectDatabase('openFile', file),
+    createDatabase: file => selectDatabase('createFile', file),
     settings: new SettingsService(new SettingsRepository(database)),
     attachments,
     catalog: {
       ...catalog,
       copyTableStructure: input => input?.includeRecords === true ? attachments.copyTableWithRecords(input) : catalog.copyTableStructure(input),
+      copyRecord: input => attachments.copyRecord(input),
       saveRecord: withCleanup(input => {
         const record = catalog.saveRecord(input);
         attachments.saved(record);

@@ -81,6 +81,22 @@ async function exerciseRegistry(phase) {
   }
   const rows = () => Array.from(document.querySelectorAll('table tbody tr')).filter(row => row.querySelector(action('edit-record')));
   const rowWith = text => rows().find(row => row.textContent.includes(text));
+  async function copyRow(text) {
+    const original = rowWith(text);
+    const editLabel = row => row.querySelector(action('edit-record')).getAttribute('aria-label');
+    const cellValues = row => Array.from(row.querySelectorAll('td[data-kind]'), cell => cell.textContent);
+    const originalLabel = editLabel(original);
+    const expected = cellValues(original);
+    const button = original.querySelector(action('copy-record'));
+    if (!button) throw new Error('В строке «' + text + '» отсутствует кнопка копирования.');
+    button.click();
+    const copy = await until('Появление копии строки «' + text + '»', () =>
+      rows().find(row => editLabel(row) !== originalLabel && row.textContent.includes(text)));
+    if (JSON.stringify(cellValues(copy)) !== JSON.stringify(expected) || document.querySelector('dialog[open]')) {
+      throw new Error('Одно нажатие должно создать строку со всеми исходными значениями.');
+    }
+    return copy;
+  }
   const expectRows = (...labels) => until('Строки реестра: ' + labels.join(', '), () =>
     rows().length === labels.length && labels.every(label => rowWith(label)));
   const groupName = group => group.querySelector('h2')?.textContent.trim();
@@ -203,6 +219,19 @@ async function exerciseRegistry(phase) {
   await chooseByText(await find('select[name=field]'), 'Комментарий');
   await fill(await find('input[name=query]'), 'север');
   await expectRows('Инструкция 142');
+  await click('[data-sort-key=f_1]');
+  const ascending = 'th[aria-sort=ascending] [data-sort-key=f_1]';
+  await find(ascending);
+  const copiedDocument = await copyRow('Инструкция 142');
+  await expectRows('Инструкция 142', 'Инструкция 142');
+  if ((await find('input[name=query]')).value !== 'север' ||
+      (await find('select[name=field]')).selectedOptions[0].textContent.trim() !== 'Комментарий' ||
+      !document.querySelector(ascending)) {
+    throw new Error('После копирования должны сохраниться запрос, выбранное поле и сортировка.');
+  }
+  copiedDocument.querySelector(action('delete-record')).click();
+  await click(action('confirm-delete'));
+  await expectRows('Инструкция 142');
   await click(action('search-all-sections'));
   await expectRows('Инструкция 142', 'Накопитель Север');
   const globalSearch = await find('input[name=query]');
@@ -214,10 +243,18 @@ async function exerciseRegistry(phase) {
   rowWith('Акт 39').querySelector(action('delete-record')).click();
   await click(action('confirm-delete'));
   await expectRows('Инструкция 142', 'Накопитель Север');
-  rowWith('Накопитель Север').querySelector(action('edit-record')).click();
+  const copiedDisk = await copyRow('Накопитель Север');
+  await expectRows('Инструкция 142', 'Накопитель Север', 'Накопитель Север');
+  copiedDisk.querySelector(action('edit-record')).click();
   await fill(await field('Модель'), 'Архивный накопитель');
   await fill(await field('Ёмкость'), '2048');
   await saveRecord();
+  await expectRows('Инструкция 142', 'Накопитель Север', 'Архивный накопитель');
+  if (!rowWith('Накопитель Север').textContent.includes('12450')) {
+    throw new Error('Редактирование копии изменило ёмкость исходной записи.');
+  }
+  rowWith('Накопитель Север').querySelector(action('delete-record')).click();
+  await click(action('confirm-delete'));
   await expectRows('Инструкция 142', 'Архивный накопитель');
   rowWith('Инструкция 142').querySelector(action('delete-record')).click();
   await click(action('confirm-delete'));

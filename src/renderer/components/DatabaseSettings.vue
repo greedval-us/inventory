@@ -10,32 +10,39 @@ const heading = ref<HTMLElement>();
 const pane = ref<'database' | 'files'>('database');
 const switching = ref(false);
 const error = ref('');
-const switched = ref(false);
+const notice = ref('');
 const noticeKey = 'inventory-database-switched';
+const notices = {
+  createDatabase: 'Новая пустая база создана и подключена.',
+  openDatabase: 'База данных открыта.',
+  relocateDatabase: 'База данных перенесена.',
+};
 
 onMounted(() => {
-  if (sessionStorage.getItem(noticeKey)) {
+  const action = sessionStorage.getItem(noticeKey);
+  if (action) {
     sessionStorage.removeItem(noticeKey);
-    switched.value = true;
+    notice.value = notices[action as keyof typeof notices] || notices.openDatabase;
     heading.value?.focus();
   }
 });
 
-async function choose(action: 'relocateDatabase' | 'openDatabase') {
+async function choose(action: keyof typeof notices) {
   if (switching.value) return;
   switching.value = true;
   error.value = '';
-  switched.value = false;
+  notice.value = '';
   try {
     const result = await getDesktopApi()[action]();
     if (result) {
-      sessionStorage.setItem(noticeKey, '1');
+      sessionStorage.setItem(noticeKey, action);
       // Restart all stores so queued UI state and table preferences belong to this file.
       window.location.reload();
       return;
     }
   } catch (cause) {
-    error.value = errorMessage(cause, 'Не удалось изменить расположение базы данных.');
+    error.value = errorMessage(cause, action === 'createDatabase'
+      ? 'Не удалось создать базу данных.' : 'Не удалось переключить базу данных.');
   }
   switching.value = false;
 }
@@ -57,17 +64,19 @@ async function choose(action: 'relocateDatabase' | 'openDatabase') {
           <input name="databasePath" readonly :value="info.databasePath" :title="info.databasePath"
             @focus="($event.target as HTMLInputElement).select()" />
         </label>
-        <p v-else>Расположение не задано. Выберите существующую базу Inventory.</p>
+        <p v-else>Расположение не задано. Создайте новую базу или откройте существующую базу Inventory.</p>
       </InfoState>
       <div class="database-actions">
-        <button type="button" class="secondary" data-action="relocate-database" :disabled="switching"
-          @click="choose('relocateDatabase')">Выбрать папку…</button>
+        <button type="button" class="secondary" data-action="create-database" :disabled="switching"
+          @click="choose('createDatabase')">Создать базу…</button>
         <button type="button" class="secondary" data-action="open-database" :disabled="switching"
           @click="choose('openDatabase')">Открыть базу…</button>
+        <button type="button" class="secondary" data-action="relocate-database" :disabled="switching"
+          @click="choose('relocateDatabase')">Перенести базу…</button>
       </div>
-      <p class="database-help">При переносе в другую папку исходный файл остаётся резервной копией.</p>
+      <p class="database-help">Новая база пустая. При переносе исходный файл сохраняется.</p>
       <p v-if="error" role="alert" class="form-error">{{ error }}</p>
-      <p v-else-if="switched" role="status">База данных подключена.</p>
+      <p v-else-if="notice" role="status">{{ notice }}</p>
     </template>
   </section>
 </template>
@@ -84,5 +93,10 @@ p { margin: 0; }
 @container (max-width: 355px) {
   .database-actions { gap: 5px; }
   .database-actions .secondary { padding-inline: 7px; }
+}
+@media (max-height: 580px) {
+  .storage-switch { margin-bottom: 4px; }
+  .database-actions { margin-top: 4px; row-gap: 4px; }
+  .database-help { margin-top: 4px; }
 }
 </style>

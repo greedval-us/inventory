@@ -9,6 +9,7 @@ import { checkCollections } from './collections.mjs';
 import { checkCollectionFilter } from './collectionFilter.mjs';
 import { checkSchemaEditing } from './schemaEditing.mjs';
 import { checkDragSections } from './dragSections.mjs';
+import { checkSidebarNavigation } from './sidebarNavigation.mjs';
 import { checkFieldSettings } from './fieldSettings.mjs';
 import { checkTypeConversion } from './typeConversion.mjs';
 import { checkSorting } from './sorting.mjs';
@@ -50,6 +51,7 @@ async function checkWindow(window) {
   const info = await evaluate('window.inventory.getInfo()');
   assert.equal(info.name, 'Inventory');
   assert.equal(info.databasePath, phase === 'databaseReopen' ? databaseFiles(profile).copy : databasePath);
+  if (phase === 'sidebarOrder' || phase === 'sidebarOrderRestart') return checkSidebarNavigation(window, evaluate, waitFor, phase);
   if (phase === 'excelImport') return checkExcelImport(window, evaluate, waitFor, profile);
 
   await evaluate("document.querySelector('a[href=\"#/settings\"]').click()");

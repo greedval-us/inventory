@@ -6,7 +6,7 @@ function measureSettings(allowPageScroll = false) {
     ['input[name=theme]', '[data-action=choose-design]'],
     ['select[name=fontFamily]', 'select[name=fontSize]'],
     ['[data-palette]', 'input[name=primaryColor]', 'input[name=secondaryColor]'],
-    ['[name=databasePath]', '[data-action=relocate-database]', '[data-action=open-database]'],
+    ['[name=databasePath]', '[data-action=create-database]', '[data-action=relocate-database]', '[data-action=open-database]'],
   ];
   const issues = [];
   const workspace = document.querySelector('main');

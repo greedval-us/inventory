@@ -90,4 +90,12 @@ export const migrations = [
       VALUES (OLD.id, (SELECT value FROM app_settings WHERE key = 'attachmentStorage'));
     END;
   `,
+  `
+    ALTER TABLE catalog_collections ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE catalog_tables ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+    UPDATE catalog_collections SET position = id;
+    UPDATE catalog_tables SET position = id;
+    CREATE INDEX catalog_collections_by_position ON catalog_collections(position);
+    CREATE INDEX catalog_tables_by_position ON catalog_tables(position);
+  `,
 ];

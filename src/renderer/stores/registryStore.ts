@@ -2,7 +2,8 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { normalizeLabel } from '../../shared/catalogFields.js';
 import { DEFAULT_PAGE_SIZE, GROUP_SCROLL_PAGE_SIZE } from '../../shared/registryPaging.js';
-import { errorMessage, registryFieldLabels } from '../registry/catalog';
+import { errorMessage, registryFieldLabels, type CollectionMove, type SectionMove } from '../registry/catalog';
+import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { useCatalogSchema } from './useCatalogSchema';
 import { useColumnWidths } from './useColumnWidths';
 import { useRegistryRecords } from './useRegistryRecords';
@@ -10,7 +11,7 @@ import { useRegistryVisibility } from './useRegistryVisibility';
 import { useTableSorts } from './useTableSorts';
 
 export const useRegistryStore = defineStore('registry', () => {
-  const { tables, collections, schemaError, refreshTables } = useCatalogSchema();
+  const { tables, collections, sidebarTables, sidebarCollections, schemaError, refreshTables, reorderSidebar } = useCatalogSchema();
   const { sorts, sortError, loadSorts, pruneSorts, cycleSort } = useTableSorts(tables);
   const { columnWidths, widthError, loadWidths, pruneWidths, resizeColumn } = useColumnWidths(tables);
   const tableId = ref<number | null>(null);
@@ -80,6 +81,18 @@ export const useRegistryStore = defineStore('registry', () => {
     await loadRows();
   }
 
+  async function moveCollection(move: CollectionMove) {
+    await getDesktopApi().moveCollection(move);
+    await reorderSidebar(sidebarCollections, move);
+  }
+
+  async function moveSection(move: SectionMove) {
+    const previous = tables.value.find(table => table.id === move.id);
+    await getDesktopApi().moveTable(move);
+    if (previous?.collectionId !== move.collectionId) await refreshAfterStructureChange();
+    else if (move.anchorId !== undefined) await reorderSidebar(sidebarTables, move);
+  }
+
   async function openRegistry(scope: { tableId: number | null; collectionId: number | null; query: string }) {
     const current = ++opening;
     ready.value = false;
@@ -123,8 +136,9 @@ export const useRegistryStore = defineStore('registry', () => {
   }
 
   return {
-    ...records, tables, collections, collectionId, tableId, ready, schemaError, refreshTables,
+    ...records, tables, collections, sidebarTables, sidebarCollections, collectionId, tableId, ready, schemaError, refreshTables,
     ...visibility, scopedTables, fieldLabels, visibleSections, hiddenMatchCount,
-    refreshAfterStructureChange, refreshAfterCopy, openRegistry, closeRegistry, sorts, sortError, sortBy, columnWidths, widthError, resizeColumn,
+    refreshAfterStructureChange, refreshAfterCopy, moveCollection, moveSection, openRegistry, closeRegistry,
+    sorts, sortError, sortBy, columnWidths, widthError, resizeColumn,
   };
 });

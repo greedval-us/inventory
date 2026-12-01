@@ -14,6 +14,9 @@ export interface TableField {
   hint?: string;
 }
 export interface Collection { id: number; name: string }
+export interface RelativePosition { anchorId: number; placement: 'before' | 'after' }
+export type CollectionMove = { id: number } & RelativePosition;
+export type SectionMove = { id: number; collectionId: number | null } & (RelativePosition | { anchorId?: never; placement?: never });
 export interface TableSchema {
   id: number;
   name: string;

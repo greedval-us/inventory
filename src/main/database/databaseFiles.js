@@ -34,7 +34,7 @@ function hasSidecars(target) {
 }
 
 function targetOccupied() {
-  return new CatalogError('В этой папке уже есть inventory.sqlite или служебные файлы SQLite. Выберите другую папку или откройте существующую базу.');
+  return new CatalogError('По выбранному пути уже есть файл или служебные файлы SQLite. Выберите другое имя или папку либо откройте существующую базу.');
 }
 
 export function snapshotDatabase(connection, target) {

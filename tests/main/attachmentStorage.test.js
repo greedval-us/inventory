@@ -35,6 +35,56 @@ function setup(app) {
   return { tableId: table.id, fieldKey: table.fields[0].key };
 }
 
+test('копия одной записи получает независимые фото и документы с сохранением порядка', async t => {
+  const { root, start } = fixture(t);
+  const app = start();
+  const { id: tableId } = app.catalog.createTable({ name: 'Акты', fields: [
+    { type: 'files', fileKind: 'image', label: 'Фото' }, { type: 'files', label: 'Документы' },
+  ] });
+  const first = join(root, 'первый.png');
+  const second = join(root, 'второй.png');
+  const pdf = join(root, 'акт.pdf');
+  for (const path of [first, second, pdf]) writeFileSync(path, basename(path));
+  const photos = await app.attachments.stage({ tableId, fieldKey: 'f_1' }, [second, first]);
+  const docs = await app.attachments.stage({ tableId, fieldKey: 'f_2' }, [pdf]);
+  const source = app.catalog.saveRecord({ tableId, values: { f_1: photos, f_2: docs } });
+  const [other] = await app.attachments.stage({ tableId, fieldKey: 'f_2' }, [pdf]);
+  app.catalog.saveRecord({ tableId, values: { f_2: [other] } });
+  rmSync(join(app.attachments.location().folder, other.id + '.blob'));
+
+  const copy = await app.catalog.copyRecord({ tableId, id: source.id });
+  app.catalog.deleteRecord({ tableId, id: source.id });
+  const [row] = app.catalog.searchRecords({ tableId, query: 'второй' }).rows;
+  assert.equal(row.id, copy.id);
+  for (const key of ['f_1', 'f_2']) {
+    assert.deepEqual(row.values[key].map(file => file.name), source.values[key].map(file => file.name));
+    for (const [index, file] of row.values[key].entries()) {
+      assert.notEqual(file.id, source.values[key][index].id);
+      assert.equal(file.size, source.values[key][index].size);
+      const path = join(root, 'скачано');
+      await app.attachments.download(file.id, path);
+      assert.equal(readFileSync(path, 'utf8'), file.name);
+    }
+  }
+});
+
+test('при недоступном вложении копия записи и уже скопированные файлы удаляются', async t => {
+  const { root, start } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const path = join(root, 'кадр.png');
+  writeFileSync(path, 'фото');
+  const photos = await app.attachments.stage(owner, [path, path]);
+  const source = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: photos } });
+  const folder = app.attachments.location().folder;
+  rmSync(join(folder, photos[1].id + '.blob'));
+  const before = readdirSync(folder).sort();
+
+  await assert.rejects(app.catalog.copyRecord({ tableId: owner.tableId, id: source.id }), /Файл вложения отсутствует/);
+  assert.deepEqual(app.catalog.searchRecords().rows, [source]);
+  assert.deepEqual(readdirSync(folder).sort(), before);
+});
+
 test('полная копия создаёт независимые файлы и откатывает незаконченный перенос', async t => {
   const { root, start } = fixture(t);
   const app = start();

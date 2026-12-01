@@ -184,7 +184,7 @@
 .cell-flag::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .cell-flag.enabled::before { background: light-dark(#31825a, #64c78c); }
 .record-grid .row-actions {
-  position: sticky; right: 0; width: 68px; min-width: 68px; padding: 3px 6px; white-space: nowrap;
+  position: sticky; right: 0; width: 94px; min-width: 94px; padding: 3px 6px; white-space: nowrap;
   text-align: center; border-inline-start: 1px solid var(--line); font-size: .84em;
 }
 .row-actions > div { justify-content: center; gap: 1px; }
@@ -193,8 +193,8 @@
   padding: 0; border: 0; border-radius: 6px; box-shadow: none; background: transparent; color: var(--row-ink, var(--muted));
 }
 .record-grid tbody button:focus-visible { outline-color: var(--row-ink, var(--accent)); }
-.record-grid .icon-button:hover, .pager .icon-button:enabled:hover { background: var(--tint); color: var(--accent); }
-.record-grid [data-action="delete-record"]:hover { background: color-mix(in srgb, var(--danger) 9%, var(--surface)); color: var(--danger); }
+.record-grid .icon-button:enabled:hover, .pager .icon-button:enabled:hover { background: var(--tint); color: var(--accent); }
+.record-grid [data-action="delete-record"]:enabled:hover { background: color-mix(in srgb, var(--danger) 9%, var(--surface)); color: var(--danger); }
 .record-grid td.empty-section { color: var(--muted); padding: 10px; }
 .grid-pagination { justify-content: space-between; gap: 12px; padding: 3px 8px 3px 11px; border-bottom: 1px solid var(--line); }
 .pager { gap: 2px; }

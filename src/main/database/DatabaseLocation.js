@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { Database } from './Database.js';
 import { absolutePath, sameFile, snapshotDatabase } from './databaseFiles.js';
@@ -90,6 +90,26 @@ export class DatabaseLocation {
       }
     } catch (error) {
       throw locationError(error, 'Не удалось скопировать базу. Проверьте свободное место на диске и права на запись в папку.');
+    }
+  }
+
+  createFile(filePath, prepare) {
+    const blank = new Database(':memory:');
+    try {
+      const path = absolutePath(filePath);
+      const target = join(realpathSync.native(dirname(path)), basename(path));
+      // Publish a migrated, empty database without reading or copying the active file.
+      const discard = snapshotDatabase(blank.open(), target);
+      try {
+        this.#switchTo(target, prepare);
+      } catch (error) {
+        discard();
+        throw error;
+      }
+    } catch (error) {
+      throw locationError(error, 'Не удалось создать базу. Проверьте выбранную папку, свободное место и права на запись.');
+    } finally {
+      blank.close();
     }
   }
 

@@ -1,10 +1,12 @@
-import { ref, shallowRef } from 'vue';
+import { ref, shallowRef, type ShallowRef } from 'vue';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
-import { errorMessage, type Collection, type TableSchema } from '../registry/catalog';
+import { errorMessage, type Collection, type CollectionMove, type TableSchema } from '../registry/catalog';
 
 export function useCatalogSchema() {
   const tables = shallowRef<TableSchema[]>([]);
   const collections = shallowRef<Collection[]>([]);
+  const sidebarTables = shallowRef<TableSchema[]>([]);
+  const sidebarCollections = shallowRef<Collection[]>([]);
   const schemaError = ref('');
   let listing: Promise<void> | undefined;
 
@@ -16,13 +18,29 @@ export function useCatalogSchema() {
       return Promise.all([api.listTables(), api.listCollections()]);
     })
       .then(([sections, items]) => {
-        tables.value = sections;
-        collections.value = items;
+        sidebarTables.value = sections;
+        sidebarCollections.value = items;
+        tables.value = [...sidebarTables.value].sort((left, right) => left.id - right.id);
+        collections.value = [...sidebarCollections.value].sort((left, right) => left.id - right.id);
       })
       .catch(cause => { schemaError.value = errorMessage(cause, 'Не удалось загрузить разделы и коллекции.'); })
       .finally(() => { listing = undefined; });
     return listing;
   }
 
-  return { tables, collections, schemaError, refreshTables };
+  async function reorderSidebar<T extends Collection>(list: ShallowRef<T[]>, move: CollectionMove) {
+    // A schema read started before the write may still hold the old order.
+    if (listing) await listing;
+    if (move.id === move.anchorId) return;
+    const ordered = [...list.value];
+    const index = ordered.findIndex(item => item.id === move.id);
+    if (index < 0) return refreshTables(true);
+    const [item] = ordered.splice(index, 1);
+    const anchor = ordered.findIndex(entry => entry.id === move.anchorId);
+    if (anchor < 0) return refreshTables(true);
+    ordered.splice(move.placement === 'before' ? anchor : anchor + 1, 0, item);
+    list.value = ordered;
+  }
+
+  return { tables, collections, sidebarTables, sidebarCollections, schemaError, refreshTables, reorderSidebar };
 }

@@ -6,24 +6,33 @@ import { previewStoredOptions } from './fieldConversion.js';
 import { requireCollection } from './collections.js';
 import { applyFieldChanges, createRecordTable, physicalName } from './tableStorage.js';
 import { copyTableData } from './copyTableData.js';
+import { placeRelative } from './navigationOrder.js';
 
-const selectTable = 'SELECT id, name, description, fields, collection_id FROM catalog_tables';
+const selectTable = 'SELECT id, name, description, fields, collection_id, position FROM catalog_tables';
 
 function readTable(row) {
   return { id: row.id, name: row.name, description: row.description, fields: JSON.parse(row.fields), collectionId: row.collection_id };
 }
 
-export function listTables(db, collectionId = null) {
+export function listTables(db) {
+  return db.prepare(selectTable + ' ORDER BY position, id').all().map(readTable);
+}
+
+export function listSearchTables(db, collectionId = null) {
   const rows = collectionId === null
     ? db.prepare(selectTable + ' ORDER BY id').all()
     : db.prepare(selectTable + ' WHERE collection_id = ? ORDER BY id').all(collectionId);
   return rows.map(readTable);
 }
 
-export function getTable(db, id) {
+function tableRow(db, id) {
   const row = db.prepare(selectTable + ' WHERE id = ?').get(positiveId(id));
   if (!row) throw new CatalogError('Раздел не найден.');
-  return readTable(row);
+  return row;
+}
+
+export function getTable(db, id) {
+  return readTable(tableRow(db, id));
 }
 
 export function getTableField(table, key) {
@@ -66,7 +75,8 @@ function defineTable(db, definition) {
 
 function insertDefinedTable(db, { name, description, fields, lastFieldId, nameKey, collectionId }) {
   const { id } = db.prepare('UPDATE catalog_table_sequence SET last_id = last_id + 1 WHERE singleton = 1 RETURNING last_id AS id').get();
-  db.prepare('INSERT INTO catalog_tables(id, name, name_key, description, fields, collection_id, last_field_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  db.prepare(`INSERT INTO catalog_tables(id, name, name_key, description, fields, collection_id, last_field_id, position)
+    SELECT ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(position), 0) + 1 FROM catalog_tables`)
     .run(id, name, nameKey, description, JSON.stringify(fields), collectionId, lastFieldId);
   createRecordTable(db, physicalName(id), fields);
   return { id, name, description, fields, collectionId };
@@ -121,10 +131,18 @@ export function updateTable(db, input) {
 }
 
 export function moveTable(db, input) {
-  const table = getTable(db, input?.id);
+  const table = tableRow(db, input?.id);
   const collectionId = input.collectionId === null ? null : requireCollection(db, input.collectionId);
+  if (input.anchorId !== undefined || input.placement !== undefined) {
+    const anchor = tableRow(db, input.anchorId);
+    if (anchor.collection_id !== collectionId) throw new CatalogError('Целевой раздел не входит в выбранную коллекцию.');
+    placeRelative(db, 'catalog_tables', table, anchor, input.placement);
+  } else if (table.collection_id !== collectionId) {
+    const last = db.prepare('SELECT id, position FROM catalog_tables WHERE collection_id IS ? ORDER BY position DESC, id DESC LIMIT 1').get(collectionId);
+    if (last) placeRelative(db, 'catalog_tables', table, last, 'after');
+  }
   db.prepare('UPDATE catalog_tables SET collection_id = ? WHERE id = ?').run(collectionId, table.id);
-  return { ...table, collectionId };
+  return { ...readTable(table), collectionId };
 }
 
 export function deleteTable(db, input) {

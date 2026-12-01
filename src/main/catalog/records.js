@@ -6,6 +6,7 @@ import { physicalName } from './tableStorage.js';
 import { positiveId } from './schema.js';
 import { storedRows } from './storedRows.js';
 import { attachmentValues, saveAttachmentValues } from './attachments.js';
+import { prepareRecordCopy } from './copyTableData.js';
 
 export function readRecord(table, row) {
   const values = {};
@@ -101,6 +102,13 @@ export function saveRecord(db, request, resolveStaged) {
   db.prepare('UPDATE catalog_records SET search_values = ? WHERE id = ?').run(data.search, id);
   saveFiles(db, table, id, data.values, previous);
   return { id, tableId: table.id, values: data.values };
+}
+
+export function copyRecord(db, request, getFileCopies) {
+  const table = getTable(db, request?.tableId);
+  const id = positiveId(request.id);
+  const { copyRow } = prepareRecordCopy(db, table, table, getFileCopies, id);
+  return { id: copyRow(id), tableId: table.id };
 }
 
 export function deleteRecord(db, request) {

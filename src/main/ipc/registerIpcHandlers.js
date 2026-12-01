@@ -36,6 +36,7 @@ export function registerIpcHandlers({ ipcMain, dialog, getWindow, rendererUrl, s
   handle(CHANNELS.GET_INFO, () => services.info);
   handle(CHANNELS.RELOCATE_DATABASE, () => chooseDatabase(picker.relocate));
   handle(CHANNELS.OPEN_DATABASE, () => chooseDatabase(picker.open));
+  handle(CHANNELS.CREATE_DATABASE, () => chooseDatabase(picker.create));
   handle(CHANNELS.EXPORT_EXCEL, createExcelExport({ dialog, getWindow, services }));
   handle(CHANNELS.OPEN_EXCEL_IMPORT, excelImport.open);
   handle(CHANNELS.CHECK_EXCEL_IMPORT, excelImport.check);
