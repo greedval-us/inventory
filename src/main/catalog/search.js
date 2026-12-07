@@ -64,7 +64,8 @@ export function searchRecordGroups(db, { collectionId, tableIds, query, field, o
   return tables.map(table => {
     const tableId = table.id;
     const total = totals.get(tableId) ?? 0;
-    const offset = Math.min(offsets[tableId] ?? 0, lastPageOffset(total, limit));
+    const requested = offsets[tableId] ?? 0;
+    const offset = requested >= total ? lastPageOffset(total, limit) : requested;
     let rows = [];
     if (total && sorts[tableId] != null) {
       rows = orderedRows(db, table, matchingIds, [...params, tableId], { sort: sorts[tableId], limit, offset, total });

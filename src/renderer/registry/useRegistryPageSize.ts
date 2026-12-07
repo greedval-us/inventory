@@ -1,79 +1,144 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { DEFAULT_PAGE_SIZE, GROUP_SCROLL_PAGE_SIZE } from '../../shared/registryPaging.js';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { GROUP_SCROLL_PAGE_SIZE, MAX_PAGE_SIZE } from '../../shared/registryPaging.js';
 import type { useRegistryStore } from '../stores/registryStore';
 
-function measureTable(card: HTMLElement, total: number) {
-  const grid = card.querySelector<HTMLElement>('.grid-scroll')!;
-  const body = grid.querySelector('tbody')!;
-  const pagerHeight = card.querySelector<HTMLElement>('.grid-pagination')?.offsetHeight;
-  const chrome = card.offsetHeight - grid.offsetHeight - (pagerHeight ?? 0);
-  const headings = grid.querySelector('thead')!.offsetHeight;
-  const scrollbar = grid.offsetHeight - grid.clientHeight;
-  return {
-    total,
-    fixedHeight: chrome + headings + scrollbar,
-    rowHeight: Math.ceil(body.getBoundingClientRect().height / Math.max(1, body.rows.length)),
-    pagerHeight: pagerHeight ?? 32,
-  };
-}
+interface SectionPage { id: number; total: number; offset: number }
 
-function rowsThatFit(area: HTMLElement, totals: number[]) {
-  const cards = Array.from(area.querySelectorAll<HTMLElement>('.registry-card'));
-  if (!cards.length || cards.length !== totals.length) return;
-  const tables = cards.map((card, index) => measureTable(card, totals[index]));
-  const notice = area.querySelector<HTMLElement>('.hidden-matches')?.offsetHeight ?? 0;
-  const available = area.clientHeight - 8 - notice - (tables.length - 1) * 12;
-  for (let limit = DEFAULT_PAGE_SIZE; limit >= 1; limit--) {
-    const required = tables.reduce((height, table) => {
-      const rows = Math.max(1, Math.min(table.total, limit));
-      return height + table.fixedHeight + rows * table.rowHeight + (table.total > limit ? table.pagerHeight : 0);
-    }, 0);
-    if (required <= available) return limit;
+function measurePage(area: HTMLElement, cards: HTMLElement[], sections: SectionPage[], maxSize: number) {
+  const lastCard = cards[cards.length - 1];
+  const bottom = lastCard.getBoundingClientRect().bottom - area.getBoundingClientRect().top + area.scrollTop;
+  // Everything except the bodies and pagers stays in place, including notices and horizontal scrollbars.
+  let available = area.clientHeight - parseFloat(getComputedStyle(area).paddingBottom) - bottom;
+  const tables = cards.map((card, index) => {
+    const body = card.querySelector('tbody')!;
+    const pager = card.querySelector<HTMLElement>('.grid-pagination');
+    const pagerHeight = pager?.getBoundingClientRect().height ?? 32;
+    available += body.getBoundingClientRect().height + (pager ? pagerHeight : 0);
+    return { body, ...sections[index], pagerHeight };
+  });
+
+  // A single unusually long value can exceed the entire page. Its full text is available in the editor.
+  if (tables.length === 1) {
+    const { body, total, pagerHeight } = tables[0];
+    const cell = body.querySelector('td[data-kind]');
+    if (cell) {
+      const style = getComputedStyle(cell);
+      const inset = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth);
+      const room = available - inset - (total > 1 ? pagerHeight : 0);
+      const lines = Math.max(1, Math.floor(room / parseFloat(style.lineHeight)));
+      area.style.setProperty('--record-preview-lines', String(lines));
+    }
+  } else {
+    area.style.removeProperty('--record-preview-lines');
   }
-  // When even one row per section exceeds the viewport, keep several records together while scrolling.
-  return tables.length > 1 ? GROUP_SCROLL_PAGE_SIZE : 1;
+
+  const pages = tables.map(({ body, total, offset, pagerHeight }) => {
+    const top = body.getBoundingClientRect().top;
+    const heights = Array.from(body.rows, row => row.getBoundingClientRect().bottom - top);
+    return { heights, total, offset, pagerHeight };
+  });
+  for (let size = maxSize; size >= 1; size--) {
+    let required = 0;
+    for (const { heights, total, offset, pagerHeight } of pages) {
+      const count = Math.max(1, Math.min(total - offset, size));
+      // Only extrapolate when growing into records that haven't been loaded yet.
+      required += count <= heights.length ? heights[count - 1] : heights[heights.length - 1] * count / heights.length;
+      if (offset > 0 || total > size) required += pagerHeight;
+    }
+    if (required <= available) return size;
+  }
+  return 0;
 }
 
 export function useRegistryPageSize(store: ReturnType<typeof useRegistryStore>) {
-  const area = ref<HTMLElement>();
-  const viewport = ref('');
-  const groups = computed(() => store.tableId == null
-    ? store.visibleSections.map(group => [group.table.id, group.total])
-    : [[store.tableId, store.total]]);
+  const resultsArea = ref<HTMLElement>();
+  const pageSections = ref(false);
+  const sections = computed<SectionPage[]>(() => store.tableId == null
+    ? store.visibleSections.map(({ table, total, offset }) => ({ id: table.id, total, offset }))
+    : [{ id: store.tableId, total: store.total, offset: store.offset }]);
   let observer: ResizeObserver;
+  let observedResults: Element | null = null;
   let lastLayout = '';
-  let checkExpandedRows = false;
+  let lastOffsets = new Map<number, number>();
   let measuredTables: typeof store.tables | undefined;
   let measuredWidths: typeof store.columnWidths | undefined;
-  onMounted(() => {
-    observer = new ResizeObserver(([entry]) => {
-      const size = entry.borderBoxSize[0];
-      viewport.value = size.inlineSize + '/' + size.blockSize;
-    });
-    if (area.value) observer.observe(area.value);
-  });
-  onBeforeUnmount(() => observer?.disconnect());
-  watch([viewport, groups, () => store.tables, () => store.columnWidths, () => store.loading, () => store.ready, () => store.hiddenMatchCount], () => {
-    if (!area.value || !viewport.value || !store.ready || store.loading || store.error) return;
-    // Keep page boundaries stable while browsing. Re-measure when the results or window change.
-    const layout = JSON.stringify([viewport.value, store.tableId, groups.value, store.query, store.field, store.hiddenMatchCount]);
-    const sameLayout = layout === lastLayout && measuredTables === store.tables && measuredWidths === store.columnWidths;
-    if (sameLayout) {
-      if (!checkExpandedRows) return;
-      checkExpandedRows = false;
-      if (store.visibleSections.some(section => section.offset !== 0)) return;
+  let scheduled = false;
+  let resizing = false;
+  let newRecords = false;
+
+  function scheduleMeasure() {
+    if (!scheduled && resultsArea.value) {
+      scheduled = true;
+      nextTick(measure);
     }
-    const size = rowsThatFit(area.value, groups.value.map(group => group[1]));
-    if (size !== undefined) {
-      measuredTables = store.tables;
-      measuredWidths = store.columnWidths;
-      lastLayout = layout;
-      // Rows added to the first page can wrap differently. Check the expanded page once.
-      const next = sameLayout ? Math.min(size, store.pageSize) : size;
-      checkExpandedRows = store.tableId == null && next > store.pageSize
-        && store.visibleSections.some(section => section.total > store.pageSize);
-      store.setPageSize(next);
+  }
+
+  function measure() {
+    scheduled = false;
+    const area = resultsArea.value;
+    if (!area || resizing || !store.ready || store.loading || store.error) return;
+    const results = area.querySelector('.section-results, .registry-card');
+    if (results !== observedResults) {
+      if (observedResults) observer.unobserve(observedResults);
+      if (results) observer.observe(results);
+      observedResults = results;
     }
+    if (!results) return;
+    const layout = JSON.stringify([area.offsetWidth, area.offsetHeight, sections.value.map(({ id, total }) => [id, total]), store.tableId, store.collectionId,
+      store.query, store.field, store.hiddenMatchCount, getComputedStyle(area).font]);
+    const changed = layout !== lastLayout || measuredTables !== store.tables || measuredWidths !== store.columnWidths;
+    lastLayout = layout;
+    measuredTables = store.tables;
+    measuredWidths = store.columnWidths;
+    if (changed) store.clearPageHistory();
+    if (changed && pageSections.value) {
+      // Check whether the whole collection fits again at the new size or with the new filter.
+      pageSections.value = false;
+      lastOffsets.clear();
+      scheduleMeasure();
+      return;
+    }
+    const cards = Array.from(area.querySelectorAll<HTMLElement>('.registry-card'));
+    const displayed = pageSections.value ? sections.value.filter(({ id }) => id === Number(cards[0]?.dataset.sectionId)) : sections.value;
+    if (!cards.length || cards.length !== displayed.length) return;
+    const switched = displayed.length !== lastOffsets.size || displayed.some(({ id }) => !lastOffsets.has(id));
+    const back = displayed.some(({ id, offset }) => offset < (lastOffsets.get(id) ?? offset));
+    // Going back restores a measured page. After a speculative expansion, only shrink to the rows that really fit.
+    const canGrow = changed || switched || (newRecords && !back);
+    const remaining = displayed.reduce((max, { total, offset }) => Math.max(max, total - offset), 1);
+    const maxSize = Math.min(remaining, canGrow ? MAX_PAGE_SIZE : store.pageSize);
+    newRecords = false;
+    lastOffsets = new Map(displayed.map(({ id, offset }) => [id, offset]));
+    const size = measurePage(area, cards, displayed, maxSize);
+    if (!size && cards.length > 1 && store.collectionId !== null) {
+      pageSections.value = true;
+      scheduleMeasure();
+      return;
+    }
+    // The overview keeps all matching sections in a single scrollable list.
+    const fallback = cards.length > 1 ? GROUP_SCROLL_PAGE_SIZE : 1;
+    const reload = store.setPageSize(size || fallback);
+    if (reload) {
+      resizing = true;
+      reload.finally(() => { resizing = false; scheduleMeasure(); });
+    }
+  }
+
+  watch([sections, () => store.rows], () => {
+    if (!resizing) newRecords = true;
+    scheduleMeasure();
   }, { flush: 'post' });
-  return area;
+  watch([() => store.tables, () => store.columnWidths, () => store.loading,
+    () => store.ready, () => store.hiddenMatchCount], scheduleMeasure, { flush: 'post' });
+  onMounted(() => {
+    observer = new ResizeObserver(scheduleMeasure);
+    observer.observe(resultsArea.value!, { box: 'border-box' });
+    document.fonts.addEventListener('loadingdone', scheduleMeasure);
+    scheduleMeasure();
+  });
+  onBeforeUnmount(() => {
+    observer.disconnect();
+    document.fonts.removeEventListener('loadingdone', scheduleMeasure);
+  });
+  return { resultsArea, pageSections, scheduleMeasure };
 }

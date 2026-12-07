@@ -62,7 +62,7 @@ function resize(key: string, width: number) {
   <p v-if="store.sortError?.tableId === table.id" role="alert" class="form-error">{{ store.sortError.message }}</p>
   <p v-if="store.widthError?.tableId === table.id" role="alert" class="form-error">{{ store.widthError.message }}</p>
   <p v-if="copyError" role="alert" class="form-error">{{ copyError }}</p>
-  <nav v-if="total > pageSize" class="grid-pagination" :aria-label="'Страницы раздела «' + table.name + '»'">
+  <nav v-if="offset > 0 || total > pageSize" class="grid-pagination" :aria-label="'Страницы раздела «' + table.name + '»'">
     <span aria-live="polite" aria-atomic="true">{{ offset + 1 }}–{{ offset + rows.length }} из {{ total }}</span>
     <div class="pager">
       <button type="button" class="icon-button" :aria-label="'Предыдущая страница — ' + table.name"
@@ -95,7 +95,7 @@ function resize(key: string, width: number) {
             <component :is="field.fileKind === 'image' ? Images : Paperclip" :size="13" aria-hidden="true" />
             <span>{{ displayCell(field.type, row.values[field.key]) }}</span>
           </button>
-          <span v-else :class="{ 'cell-flag': field.type === 'checkbox' && row.values[field.key] != null,
+          <span v-else class="cell-value" :class="{ 'cell-flag': field.type === 'checkbox' && row.values[field.key] != null,
             enabled: field.type === 'checkbox' && row.values[field.key] === true }">{{ displayCell(field.type, row.values[field.key]) }}</span>
         </td>
         <td class="row-actions"><div>
@@ -116,6 +116,9 @@ function resize(key: string, width: number) {
 </template>
 
 <style scoped>
+.cell-value:not(.cell-flag) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--record-preview-lines, none); overflow: hidden;
+}
 .cell-files {
   display: flex; align-items: baseline; gap: 5px; max-width: 100%; padding: 0;
   border: 0; background: transparent; color: var(--row-ink, var(--accent)); font: inherit; text-align: start;

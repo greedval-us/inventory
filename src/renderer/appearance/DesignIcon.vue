@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { BookOpen, Copy, FileInput, FileSpreadsheet, Folder, Info, LayoutGrid, LibraryBig, Plus, Settings, Settings2 } from 'lucide-vue-next';
+import { BookOpen, ChevronsDownUp, Copy, FileInput, FileSpreadsheet, Folder, Info, LayoutGrid, LibraryBig, Plus, Settings, Settings2 } from 'lucide-vue-next';
 import { useAppearanceStore } from '../stores/appearanceStore.js';
 import { designGlyphs } from './designGlyphs';
 
 const standard = {
-  library: LayoutGrid, section: Folder, collection: BookOpen, newCollection: LibraryBig, add: Plus,
+  library: LayoutGrid, section: Folder, collection: BookOpen, newCollection: LibraryBig, collapseAll: ChevronsDownUp, add: Plus,
   copy: Copy, export: FileSpreadsheet, import: FileInput, configure: Settings2, settings: Settings, info: Info,
 };
 const props = withDefaults(defineProps<{ name: keyof typeof standard; size?: number }>(), { size: 16 });

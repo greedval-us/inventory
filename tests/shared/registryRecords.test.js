@@ -112,6 +112,82 @@ test('refreshing a page keeps the active results until the response arrives', as
   assert.deepEqual(records.rows.value, []);
 });
 
+test('changing page capacity keeps the first record and leaves preceding records reachable', async t => {
+  const allRows = Array.from({ length: 21 }, (_, id) => ({ ...row, id }));
+  const { records } = setup(t, { searchRecords: async ({ offset, limit }) => ({
+    total: allRows.length, rows: allRows.slice(offset, offset + limit),
+  }) });
+  records.setPageSize(7);
+  await records.loadRows();
+  await records.goToPage(1, 1);
+  await records.setPageSize(3);
+  assert.deepEqual(records.rows.value.map(item => item.id), [7, 8, 9]);
+  await records.goToPage(1, 1);
+  assert.equal(records.offset.value, 10);
+  await records.goToPage(1, -1);
+  assert.equal(records.offset.value, 7);
+  await records.goToPage(1, -1);
+  assert.deepEqual(records.rows.value, allRows.slice(0, 7), 'Back restores the entire preceding page');
+  await records.goToPage(1, 1);
+  records.clearPageHistory();
+  await records.setPageSize(3);
+  await records.goToPage(1, -1);
+  assert.deepEqual(records.rows.value.map(item => item.id), [4, 5, 6], 'Back uses the new viewport capacity');
+
+  await records.goToPage(1, 1);
+  assert.equal(records.offset.value, 7);
+  records.clearPageHistory();
+  await records.setPageSize(21);
+  assert.equal(records.offset.value, 7);
+  assert.deepEqual(records.rows.value, allRows.slice(7));
+  await records.goToPage(1, -1);
+  assert.deepEqual(records.rows.value, allRows);
+  assert.equal(records.offset.value, 0);
+});
+
+test('a resized grouped view preserves each current start independently', async t => {
+  const { records } = setup(t, { searchRecordGroups: async ({ offsets, limit, tableIds = [1, 2] }) =>
+    tableIds.map(tableId => {
+      const total = tableId === 1 ? 11 : 20;
+      const offset = offsets[tableId] ?? 0;
+      const rows = Array.from({ length: Math.min(limit, total - offset) }, (_, i) => ({ ...row, tableId, id: offset + i }));
+      return { tableId, rows, total, offset };
+    }),
+  }, null);
+  records.setPageSize(4);
+  await records.loadRows();
+  await records.goToPage(1, 1);
+  await records.goToPage(1, 1);
+  await records.goToPage(2, 1);
+  await records.setPageSize(3);
+  assert.deepEqual(records.groups.value.map(group => group.offset), [8, 4]);
+  await records.goToPage(1, -1);
+  assert.deepEqual(records.groups.value.map(group => [group.offset, group.rows.length]), [[4, 4], [4, 4]]);
+  await records.goToPage(1, 1);
+  records.clearPageHistory();
+  await records.setPageSize(12);
+  assert.deepEqual(records.groups.value.map(group => [group.offset, group.rows.length]), [[8, 3], [4, 12]]);
+  await records.goToPage(1, -1);
+  assert.deepEqual(records.groups.value.map(group => [group.offset, group.rows.length]), [[0, 11], [4, 12]]);
+});
+
+test('deleting the current tail restores a valid page with a path back to the first record', async t => {
+  const allRows = Array.from({ length: 10 }, (_, id) => ({ ...row, id }));
+  const { records } = setup(t, { searchRecords: async ({ offset, limit }) => ({
+    total: allRows.length, rows: allRows.slice(offset, offset + limit),
+  }) });
+  records.setPageSize(4);
+  await records.loadRows();
+  await records.goToPage(1, 1);
+  await records.goToPage(1, 1);
+  allRows.splice(5);
+  await records.loadRows();
+  assert.deepEqual(records.rows.value, allRows.slice(4));
+  await records.goToPage(1, -1);
+  assert.equal(records.offset.value, 0);
+  assert.deepEqual(records.rows.value, allRows.slice(0, 4));
+});
+
 const otherRow = { id: 22, tableId: 2, values: { f_1: 'Other' } };
 const twoGroups = [
   { tableId: 1, rows: [row], total: 2, offset: 0 },

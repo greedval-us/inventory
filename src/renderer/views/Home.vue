@@ -18,7 +18,7 @@ import '../registry/registry-view.css';
 
 const store = useRegistryStore();
 const appearance = useAppearanceStore();
-const resultsArea = useRegistryPageSize(store);
+const { resultsArea, pageSections, scheduleMeasure } = useRegistryPageSize(store);
 const route = useRoute();
 const router = useRouter();
 const editing = ref(false);
@@ -133,7 +133,8 @@ async function imported(added: number) {
         <p>Добавьте раздел и задайте поля для записей.</p>
         <RouterLink :to="{ name: 'new-section' }" class="primary"><DesignIcon name="add" :size="15" />Создать раздел</RouterLink>
       </div>
-      <SectionResults v-else-if="requestedId == null" @edit="edit" @copied="copied" @remove="deleting = $event" />
+      <SectionResults v-else-if="requestedId == null" :page-sections="pageSections" @change-section="scheduleMeasure"
+        @edit="edit" @copied="copied" @remove="deleting = $event" />
       <div v-else-if="!store.rows.length && store.query" class="registry-empty">
         <SearchX class="empty-symbol" :size="26" aria-hidden="true" />
         <h2>Совпадений нет</h2>

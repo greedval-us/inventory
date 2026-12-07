@@ -93,13 +93,18 @@ export async function checkSidebarNavigation(window, evaluate, waitFor, phase) {
   if (phase === 'sidebarOrder') return;
 
   const collapse = groupNode(office) + ' [data-action=toggle-collection]';
+  const collapseAll = 'nav [data-action=collapse-all-collections]';
   const sidebarSearch = 'nav input[data-action=search-sidebar-sections]';
   const registrySearch = 'main input[name=query]';
   await fill(registrySearch, recordCode);
   await waitFor(node('main tbody') + '?.textContent.includes(' + JSON.stringify(recordCode) + ')');
   await click(collapse);
   await expectTitles(inGroup(office));
+  await click(collapseAll);
+  await expectTitles(groupLinks, empty, warehouse, office);
+  await expectTitles(sectionLinks, tester, panels);
   await fill(sidebarSearch, 'КаБеЛ');
+  await waitFor('!' + node(collapseAll));
   await expectTitles(groupLinks, warehouse, office);
   await expectTitles(sectionLinks, backup, network, main, tester);
   await drop(link(tester), link(main) + ' span', false);
@@ -111,7 +116,7 @@ export async function checkSidebarNavigation(window, evaluate, waitFor, phase) {
   await waitFor(node('nav') + '.innerText.includes("Разделы не найдены")');
   await click('nav [data-action=clear-sidebar-search]');
   await expectTitles(groupLinks, empty, warehouse, office);
-  await expectTitles(sectionLinks, backup, network, panels);
+  await expectTitles(sectionLinks, panels);
   assert.equal(await evaluate(node(sidebarSearch) + '.value'), '');
   assert.equal(await evaluate(node(collapse) + '.getAttribute("aria-expanded")'), 'false');
   await click(collapse);
@@ -120,6 +125,8 @@ export async function checkSidebarNavigation(window, evaluate, waitFor, phase) {
   window.setContentSize(640, 480);
   await waitFor('innerWidth <= 760');
   await click('[data-action=toggle-navigation]');
+  await click(collapseAll);
+  await expectTitles(sectionLinks, panels);
   await fill(sidebarSearch, 'СНОВНОЙ');
   await expectTitles(sectionLinks, main);
   await click(link(main));

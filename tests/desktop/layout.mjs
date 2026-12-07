@@ -103,6 +103,7 @@ export async function checkLayout(window, evaluate, waitFor) {
     const table = await window.inventory.createTable({name: 'Спецификации', fields});
     for (let n = 1; n <= 30; n++) {
       const values = Object.fromEntries(table.fields.map((f, index) => [f.key, index === 0 ? 'Позиция ' + n : 'A-' + index]));
+      if (n <= 10) values[table.fields[1].key] = Array(n === 1 ? 120 : n % 3 + 3).fill('USB').join('\\n');
       await window.inventory.saveRecord({tableId: table.id, values});
     }
     return table.id;
@@ -113,7 +114,17 @@ export async function checkLayout(window, evaluate, waitFor) {
   const next = 'button[aria-label="Следующая страница — Спецификации"]';
   const previous = 'button[aria-label="Предыдущая страница — Спецификации"]';
   const firstCell = "document.querySelector('tbody tr td')?.textContent.trim()";
+  const shortRowsFit = `(() => {
+    const area = document.querySelector('.registry-content');
+    const card = area.querySelector('.registry-card');
+    const row = card?.querySelector('tbody tr');
+    if (!row || area.scrollHeight > area.clientHeight + 1) return false;
+    const free = area.getBoundingClientRect().bottom - parseFloat(getComputedStyle(area).paddingBottom)
+      - card.getBoundingClientRect().bottom;
+    return free < row.getBoundingClientRect().height + 1;
+  })()`;
   await waitFor(firstCell + " === 'Позиция 30' && document.querySelectorAll('tbody tr').length < 30");
+  await waitFor(shortRowsFit);
   await waitFor(reachable(next + ':enabled'));
   const pageBar = "document.querySelector('.registry-card nav[aria-label]')";
   assert.ok(await evaluate(`(() => {
@@ -170,4 +181,48 @@ export async function checkLayout(window, evaluate, waitFor) {
   } finally {
     debuggerClient.detach();
   }
+
+  const rowCount = "document.querySelectorAll('tbody tr').length";
+  const fitsVertically = `[document.querySelector('.registry-content'), document.querySelector('.grid-scroll')].every(
+    el => el && el.scrollHeight <= el.clientHeight + 1
+  )`;
+  await resize(640, 720);
+  await waitFor(rowCount + ' > ' + pageRows);
+  await waitFor(shortRowsFit);
+  const tallWindowRows = await evaluate(rowCount);
+  await resize(640, 480);
+  await waitFor(rowCount + ' < ' + tallWindowRows);
+  await waitFor(shortRowsFit);
+
+  // The last ten records in display order contain multiline cells of different heights.
+  let seen = 0;
+  const pages = [];
+  while (seen < 30) {
+    await waitFor(firstCell + ' === ' + JSON.stringify('Позиция ' + (30 - seen)));
+    await waitFor(fitsVertically);
+    const labels = await evaluate("[...document.querySelectorAll('tbody tr td:first-child')].map(td => td.textContent.trim())");
+    assert.deepEqual(labels, Array.from({ length: labels.length }, (_, i) => 'Позиция ' + (30 - seen - i)));
+    const range = `${seen + 1}–${seen + labels.length} из 30`;
+    assert.equal(await evaluate(pageRange), range);
+    pages.push({ first: labels[0], range });
+    seen += labels.length;
+    if (seen < 30) {
+      await waitFor(reachable(next + ':enabled'));
+      await click(next);
+    }
+  }
+  await waitFor('document.querySelector(' + JSON.stringify(next) + ').disabled');
+  assert.equal(await evaluate(rowCount), 1, 'The oversized record should have a page to itself');
+  await click('tbody [data-action="edit-record"]');
+  await waitFor('document.querySelector("dialog textarea[name=f_2]")?.value.split("\\n").length === 120');
+  await click('dialog [aria-label="Закрыть"]');
+  await waitFor('!document.querySelector("dialog[open]")');
+  for (const page of pages.slice(0, -1).reverse()) {
+    await waitFor(reachable(previous + ':enabled'));
+    await click(previous);
+    await waitFor(firstCell + ' === ' + JSON.stringify(page.first));
+    await waitFor(fitsVertically);
+    assert.equal(await evaluate(pageRange), page.range);
+  }
+  await waitFor('document.querySelector(' + JSON.stringify(previous) + ').disabled');
 }

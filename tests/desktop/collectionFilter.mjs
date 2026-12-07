@@ -22,6 +22,21 @@ async function seed(token) {
   return { groupA, groupB, emptyGroup, sections };
 }
 
+function scrollSections(toBottom) {
+  const list = document.querySelector('.registry-content');
+  list.scrollTop = toBottom ? list.scrollHeight : 0;
+  const bounds = list.getBoundingClientRect();
+  const visible = Array.from(list.querySelectorAll('[data-section-id]')).filter(card => {
+    const rect = card.getBoundingClientRect();
+    return rect.bottom > bounds.top && rect.top < bounds.bottom;
+  });
+  return {
+    scrollTop: list.scrollTop,
+    overflow: getComputedStyle(list).overflowY,
+    visibleIds: visible.map(card => Number(card.dataset.sectionId)),
+  };
+}
+
 export async function checkCollectionFilter(window, evaluate, waitFor) {
   const { groupA, groupB, emptyGroup, sections } = await evaluate('(' + seed + ')(' + JSON.stringify(searchToken) + ')');
   const [a1, a2, b, free] = sections;
@@ -61,6 +76,19 @@ export async function checkCollectionFilter(window, evaluate, waitFor) {
   await waitFor(cards + '.length === ' + allIds.length);
   await search(searchToken);
   await expectCards(a1, a2, b, free);
+  await waitFor(node('[data-section-id="' + b.id + '"] tbody') + '?.textContent.includes(' + JSON.stringify(searchToken + ' только Б') + ')');
+  await waitFor(node('[data-section-id="' + free.id + '"] tbody') + '?.textContent.includes(' + JSON.stringify(searchToken + ' 05') + ')');
+  assert.equal(await evaluate(node('nav[aria-label="Переключение разделов"]') + ' === null'), true);
+  const top = await evaluate('(' + scrollSections + ')(false)');
+  assert.match(top.overflow, /^(auto|scroll)$/);
+  assert.ok(top.visibleIds.includes(a1.id));
+  assert.ok(!top.visibleIds.includes(free.id));
+  const bottom = await evaluate('(' + scrollSections + ')(true)');
+  assert.ok(bottom.scrollTop > 0);
+  assert.ok(bottom.visibleIds.includes(free.id));
+  const back = await evaluate('(' + scrollSections + ')(false)');
+  assert.equal(back.scrollTop, 0);
+  assert.deepEqual(back.visibleIds, top.visibleIds);
 
   // The local reset restores only the sections of the selected collections.
   await hideSection(free.id);

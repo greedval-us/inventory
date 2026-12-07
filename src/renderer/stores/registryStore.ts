@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { normalizeLabel } from '../../shared/catalogFields.js';
-import { DEFAULT_PAGE_SIZE, GROUP_SCROLL_PAGE_SIZE } from '../../shared/registryPaging.js';
+import { DEFAULT_PAGE_SIZE } from '../../shared/registryPaging.js';
 import { errorMessage, registryFieldLabels, type CollectionMove, type SectionMove } from '../registry/catalog';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { useCatalogSchema } from './useCatalogSchema';
@@ -122,7 +122,7 @@ export const useRegistryStore = defineStore('registry', () => {
     pruneSorts();
     if (current === 1 && scope.tableId === null && !filtered.value && scopedTables.value.length > 1) {
       // Share the first page across sections until the view measures how many rows fit.
-      records.setPageSize(Math.max(GROUP_SCROLL_PAGE_SIZE, Math.ceil(DEFAULT_PAGE_SIZE / scopedTables.value.length)));
+      records.setPageSize(Math.ceil(DEFAULT_PAGE_SIZE / scopedTables.value.length));
     }
     ready.value = true;
     await loadRows();

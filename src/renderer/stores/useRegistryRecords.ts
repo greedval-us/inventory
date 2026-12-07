@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, shallowRef, type Ref } from 'vue';
+import { onScopeDispose, ref, shallowRef, type Ref } from 'vue';
 import { DEFAULT_PAGE_SIZE, lastPageOffset } from '../../shared/registryPaging.js';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { errorMessage, type ColumnSort, type RecordGroup, type RegistryRow } from '../registry/catalog';
@@ -11,8 +11,9 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
   const groups = shallowRef<RecordGroup[]>([]);
   const total = ref(0);
   const pageSize = ref(DEFAULT_PAGE_SIZE);
-  const offsets = shallowRef<Record<number, number>>({});
-  const offset = computed(() => tableId.value === null ? 0 : offsets.value[tableId.value] ?? 0);
+  const offset = ref(0);
+  let offsets: Record<number, number> = {};
+  const previousPages = new Map<number, number[]>();
   const field = ref('');
   const query = ref('');
   const error = ref('');
@@ -21,19 +22,27 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
   let pendingLoads = 0;
   let timer: ReturnType<typeof setTimeout>;
 
+  function clearPageHistory() {
+    previousPages.clear();
+  }
+
   function clearRecords() {
     clearTimeout(timer);
     revision++;
     rows.value = [];
     groups.value = [];
-    offsets.value = {};
+    offsets = {};
+    offset.value = 0;
+    clearPageHistory();
     total.value = 0;
     loading.value = false;
   }
   onScopeDispose(clearRecords);
 
   function setOffset(id: number, value: number) {
-    offsets.value = { ...offsets.value, [id]: value };
+    offsets[id] = value;
+    const starts = previousPages.get(id);
+    while (starts?.length && starts[starts.length - 1] >= value) starts.pop();
   }
 
   async function loadRows({ keepResults = false, groupId }: { keepResults?: boolean; groupId?: number } = {}) {
@@ -48,27 +57,30 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
       const id = tableId.value;
       if (id === null) {
         rows.value = [];
+        offset.value = 0;
         total.value = 0;
         const result: RecordGroup[] = await getDesktopApi().searchRecordGroups({
-          ...filter, collectionId: collectionId.value, offsets: offsets.value, sorts: sorts.value,
+          ...filter, collectionId: collectionId.value, offsets: { ...offsets }, sorts: sorts.value,
           ...(groupId === undefined ? {} : { tableIds: [groupId] }),
         });
         if (current !== revision) return;
         groups.value = groupId === undefined ? result
           : groups.value.flatMap(group => group.tableId === groupId ? result : [group]);
-        offsets.value = Object.fromEntries(groups.value.map(group => [group.tableId, group.offset]));
+        for (const group of result) setOffset(group.tableId, group.offset);
       } else {
         groups.value = [];
+        const start = offsets[id] ?? 0;
         const page = await getDesktopApi().searchRecords({
-          ...filter, tableId: id, offset: offset.value, sort: sorts.value[id] ?? null,
+          ...filter, tableId: id, offset: start, sort: sorts.value[id] ?? null,
         });
         if (current !== revision) return;
         total.value = page.total;
-        if (offset.value && offset.value >= page.total) {
+        if (start && start >= page.total) {
           setOffset(id, lastPageOffset(page.total, pageSize.value));
           await loadRows();
           return;
         }
+        offset.value = start;
         rows.value = page.rows;
       }
     } catch (cause) {
@@ -84,12 +96,14 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
     clearTimeout(timer);
     loading.value = true;
     query.value = value;
-    offsets.value = {};
+    offsets = {};
+    clearPageHistory();
   }
 
   function selectField(value: string) {
     field.value = value;
-    offsets.value = {};
+    offsets = {};
+    clearPageHistory();
     return loadRows();
   }
 
@@ -104,24 +118,36 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
   }
 
   function goToPage(id: number, direction: -1 | 1) {
-    setOffset(id, Math.max(0, (offsets.value[id] ?? 0) + direction * pageSize.value));
-    const groupId = tableId.value === null && !loading.value && !pendingLoads && groups.value.some(group => group.tableId === id)
-      ? id : undefined;
-    return loadRows({ keepResults: true, groupId });
+    const group = groups.value.find(group => group.tableId === id);
+    const start = group?.offset ?? offset.value;
+    if (pendingLoads && (offsets[id] ?? 0) !== start) return;
+    const starts = previousPages.get(id) ?? [];
+    const oldSize = pageSize.value;
+    if (direction === 1) {
+      if (starts[starts.length - 1] !== start) starts.push(start);
+      previousPages.set(id, starts);
+      setOffset(id, start + (group?.rows ?? rows.value).length);
+    } else {
+      // The distance between visited starts is the number of records that fit on that page.
+      const previous = starts[starts.length - 1];
+      if (previous !== undefined) pageSize.value = start - previous;
+      setOffset(id, previous ?? Math.max(0, start - pageSize.value));
+    }
+    const sameSize = oldSize === pageSize.value;
+    const groupId = sameSize && group && !loading.value && !pendingLoads ? id : undefined;
+    return loadRows({ keepResults: sameSize, groupId });
   }
 
   function setPageSize(size: number) {
     if (size === pageSize.value) return;
     const smallerPage = Math.min(size, pageSize.value);
     const needsReload = tableId.value == null
-      ? groups.value.some(group => group.total > smallerPage)
-      : total.value > smallerPage;
+      ? groups.value.some(group => group.total - group.offset > smallerPage)
+      : total.value - offset.value > smallerPage;
     pageSize.value = size;
-    if (!needsReload || !ready.value) return;
-    offsets.value = Object.fromEntries(Object.entries(offsets.value).map(([id, start]) => [id, start - start % size]));
-    return loadRows({ keepResults: true });
+    if (ready.value && needsReload) return loadRows({ keepResults: true });
   }
 
   return { rows, groups, total, offset, pageSize, field, query, error, loading, loadRows,
-    beginSearch, clearRecords, setOffset, selectField, search, resetSearch, goToPage, setPageSize };
+    beginSearch, clearRecords, clearPageHistory, setOffset, selectField, search, resetSearch, goToPage, setPageSize };
 }

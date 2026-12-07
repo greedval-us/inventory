@@ -109,6 +109,11 @@ test('группы сохраняют схемы, ищут вхождения и
   assert.deepEqual(catalog.searchRecordGroups({ query: 'докум' })[1].rows, [unrelated, document]);
   assert.deepEqual(catalog.searchRecordGroups().map(g => g.total), [3, 2, 0]);
   assert.throws(() => catalog.searchRecordGroups({ offsets: { [disks.id]: -1 } }), CatalogError);
+  catalog.saveRecord({ tableId: disks.id, values: { f_1: 12 } });
+  for (const limit of [2, 4]) {
+    const tail = catalog.searchRecordGroups({ tableIds: [disks.id], limit, offsets: { [disks.id]: 3 } });
+    assert.deepEqual(tail, [{ tableId: disks.id, total: 4, offset: 3, rows: [numbers[0]] }]);
+  }
 });
 
 test('страница выбранной группы сохраняет поиск по имени, поле, коллекцию и границы страницы', t => {

@@ -32,6 +32,7 @@ const sectionsByCollection = computed(() => {
 const visibleCollections = computed(() => searchTerm.value
   ? registry.sidebarCollections.filter(collection => sectionsByCollection.value.has(collection.id))
   : registry.sidebarCollections);
+const collapsibleCollectionIds = computed(() => [...sectionsByCollection.value.keys()].filter(id => id !== null));
 const currentCollection = computed(() => {
   if (route.name === 'collection') return Number(route.params.id);
   if (route.name === 'section') return registry.tables.find(table => table.id === Number(route.params.id))?.collectionId;
@@ -43,6 +44,10 @@ watch([currentCollection, () => route.path], ([id]) => { if (id && !searchTerm.v
 function toggleCollection(id: number) {
   if (collapsed.value.has(id)) collapsed.value.delete(id);
   else collapsed.value.add(id);
+}
+
+function collapseAllCollections() {
+  for (const id of collapsibleCollectionIds.value) collapsed.value.add(id);
 }
 
 async function drop(event: DragEvent, target: DropRegion) {
@@ -74,7 +79,14 @@ async function drop(event: DragEvent, target: DropRegion) {
     <SidebarSectionSearch v-model="sectionQuery" />
     <div id="sidebar-section-tree" class="library-tree">
       <template v-if="visibleCollections.length">
-        <h2>Коллекции</h2>
+        <div class="collections-header">
+          <h2>Коллекции</h2>
+          <button v-if="!searchTerm && collapsibleCollectionIds.length" type="button" class="disclosure"
+            data-action="collapse-all-collections" aria-label="Свернуть все коллекции" title="Свернуть все коллекции"
+            @click="collapseAllCollections">
+            <DesignIcon name="collapseAll" />
+          </button>
+        </div>
         <div v-for="collection in visibleCollections" :key="collection.id" :data-collection-id="collection.id"
           :data-drop-collection="collection.id" class="collection-node"
           :class="[placementClass('collection', collection.id), { 'drop-ready': draggedSection && draggedSection.collectionId !== collection.id, 'drop-over': overGroup(collection.id) }]"
@@ -147,6 +159,9 @@ async function drop(event: DragEvent, target: DropRegion) {
 .library-tree { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1px; min-height: 0; overflow: auto; }
 .search-empty { margin: 3px 10px 8px; color: var(--muted); font-size: 0.9286rem; }
 h2 { margin: 0 10px 5px; font-size: 0.8214rem; font-weight: 640; color: var(--muted); letter-spacing: .005em; }
+.collections-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+.collections-header h2 { margin-bottom: 0; }
+.collections-header .disclosure { border-radius: var(--design-control-radius, 6px); }
 .collection-node + .ungrouped-node { margin-top: 12px; }
 .collection-node, .ungrouped-node { border-radius: 7px; }
 .drop-ready > .collection-heading { outline: 1px dashed var(--line); outline-offset: -1px; border-radius: inherit; }
