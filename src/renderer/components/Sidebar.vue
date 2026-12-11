@@ -11,7 +11,9 @@ import type { Collection, TableSchema } from '../registry/catalog';
 import CollectionEditor from '../registry/CollectionEditor.vue';
 import { SectionEditor } from '../registry/asyncDialogs';
 import LibraryNavigation from './LibraryNavigation.vue';
+import { useSidebarWidth } from './useSidebarWidth';
 
+const emit = defineEmits<{ resizing: [active: boolean] }>();
 const registry = useRegistryStore();
 const appearance = useAppearanceStore();
 const route = useRoute();
@@ -22,6 +24,8 @@ const menuOpen = ref(false);
 const creatingCollection = ref(false);
 const deletingSection = shallowRef<TableSchema | null>(null);
 const compact = window.matchMedia('(max-width: 760px)');
+const { width, minWidth, limit, startResize, moveResize, finishResize, cancelResize, resizeWithKeys } =
+  useSidebarWidth(compact, active => emit('resizing', active));
 const links = [
   { name: 'settings', label: 'Настройки' },
   { name: 'info', label: 'О приложении' },
@@ -33,6 +37,9 @@ function showAllRecords(event: MouseEvent) {
   if (registry.field || registry.visibleSections.some(group => group.offset > 0)) registry.resetSearch();
 }
 function closeMenu() { menuOpen.value = false; }
+function onCompactChange() {
+  if (!compact.matches) closeMenu();
+}
 function openCollectionEditor() {
   closeMenu();
   creatingCollection.value = true;
@@ -93,17 +100,18 @@ onMounted(() => {
   registry.refreshTables();
   document.addEventListener('pointerdown', dismissOutside);
   document.addEventListener('focusin', dismissOutside);
-  compact.addEventListener('change', closeMenu);
+  compact.addEventListener('change', onCompactChange);
 });
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', dismissOutside);
   document.removeEventListener('focusin', dismissOutside);
-  compact.removeEventListener('change', closeMenu);
+  compact.removeEventListener('change', onCompactChange);
 });
 </script>
 
 <template>
-  <aside ref="sidebar" class="sidebar" :class="{ 'menu-open': menuOpen }" @keydown="dismissOnEscape">
+  <aside ref="sidebar" class="sidebar" :class="{ 'menu-open': menuOpen }" :style="{ '--sidebar-width': width + 'px' }"
+    @keydown="dismissOnEscape">
     <header class="sidebar-head">
       <div class="brand"><DesignEmblem class="app-mark" :design="appearance.appearance.designTheme" :size="33" /><span>Inventory</span></div>
       <button ref="menuButton" type="button" class="navigation-toggle icon-button" data-action="toggle-navigation"
@@ -123,6 +131,11 @@ onBeforeUnmount(() => {
         </RouterLink>
       </div>
     </nav>
+    <div role="separator" tabindex="0" class="sidebar-resize" aria-orientation="vertical" aria-controls="sidebar-nav"
+      aria-label="Ширина бокового меню" :aria-valuemin="minWidth" :aria-valuemax="limit" :aria-valuenow="width"
+      :aria-valuetext="width + ' пикс.'" title="Потяните границу или нажимайте стрелки влево и вправо"
+      @pointerdown.prevent="startResize" @pointermove="moveResize" @pointerup="finishResize"
+      @pointercancel="cancelResize" @lostpointercapture="cancelResize" @keydown="resizeWithKeys" />
     <CollectionEditor v-if="creatingCollection" :tables="registry.tables" :collections="registry.collections"
       @close="closeCollectionEditor" @saved="collectionSaved" />
     <SectionEditor v-if="deletingSection" :table="deletingSection" :collections="registry.collections" delete-only
@@ -133,9 +146,20 @@ onBeforeUnmount(() => {
 <style scoped>
 .sidebar {
   position: relative; z-index: 5; display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  border-inline-end: 1px solid var(--line);
+  width: var(--sidebar-width); border-inline-end: 1px solid var(--line);
   background: linear-gradient(155deg, color-mix(in srgb, var(--sidebar) 90%, var(--accent)) 0, var(--sidebar) 39%);
 }
+.sidebar-resize {
+  position: absolute; inset-block: 0; inset-inline-end: -5px; width: 10px;
+  display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none;
+}
+.sidebar-resize::after {
+  content: ''; width: 3px; height: 30px; border-radius: 2px; background: var(--muted);
+}
+.sidebar-resize:hover::after, .sidebar-resize:active::after, .sidebar-resize:focus-visible::after {
+  background: var(--accent); height: 42px;
+}
+.sidebar-resize:focus-visible { outline-offset: -2px; }
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 24px 17px 21px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 1.2857rem; font-weight: 670; letter-spacing: -.045em; line-height: 1; }
 .app-mark { display: block; flex: none; }
@@ -160,7 +184,8 @@ onBeforeUnmount(() => {
 }
 @media (max-height: 620px), (max-width: 760px) { .sidebar-panorama { display: none; } }
 @media (max-width: 760px) {
-  .sidebar { z-index: 8; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .sidebar { z-index: 8; width: auto; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .sidebar-resize { display: none; }
   .sidebar-head { height: 100%; padding: 0 15px; justify-content: flex-start; gap: 12px; }
   .brand { gap: 8px; font-size: 1.0714rem; }
   .app-mark { width: 25px; height: 25px; }

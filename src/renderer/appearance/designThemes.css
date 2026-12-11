@@ -1,5 +1,13 @@
 /* Keep the same surface roles in every design so dialogs and lazy-loaded views
    follow the current light, dark or system mode together with the registry. */
+:root[data-design="standard"] .nav-utilities {
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-top: 2px solid color-mix(in srgb, var(--accent) 70%, var(--line));
+  border-radius: 10px;
+  background: var(--surface);
+}
+
 :root:where([data-design="cyberpunk"]) {
   --canvas: light-dark(#e6eeec, #0b1519);
   --surface: light-dark(#f7fbf8, #142329);

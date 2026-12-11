@@ -62,7 +62,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 ::selection { background: color-mix(in srgb, var(--accent) 23%, var(--surface)); }
 
 .app-shell {
-  display: grid; grid-template-columns: clamp(178px, 18vw, 214px) minmax(0, 1fr);
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden;
 }
 .workspace {

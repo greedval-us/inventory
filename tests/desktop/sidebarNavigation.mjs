@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { performDrop } from './dragSections.mjs';
+import { checkSidebarWidth } from './sidebarWidth.mjs';
 
 const sections = {
   main: 'Основной кабель', spare: 'Запасные блоки', network: 'Сетевой кабель',
@@ -55,6 +56,8 @@ export async function checkSidebarNavigation(window, evaluate, waitFor, phase) {
     await evaluate('(' + seed + ')(' + [sections, collections, recordCode].map(x => JSON.stringify(x)).join(',') + ')');
     await click('nav a[href="#/"]');
   }
+  await waitFor('document.querySelectorAll("main .registry-card").length > 1');
+  await checkSidebarWidth(window, evaluate, waitFor, phase);
 
   const { office, warehouse, empty } = collections;
   const { main, spare, network, panels, backup, tester } = sections;

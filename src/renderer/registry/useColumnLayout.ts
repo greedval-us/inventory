@@ -3,28 +3,53 @@ import { MIN_COLUMN_WIDTH } from '../../shared/columnWidths.js';
 import type { TableSchema } from './catalog';
 
 interface NaturalLayout { fields: Record<string, number>; actions: number; viewport: number }
+interface Measurement { grid: HTMLTableElement; read: () => void }
+
+// Switching one table at a time between fixed and automatic layout forces
+// the whole overview to reflow between consecutive column measurements.
+function measureTogether(items: Measurement[]) {
+  for (const { grid } of items) grid.classList.add('measure-columns');
+  try {
+    for (const item of items) item.read();
+  } finally {
+    for (const { grid } of items) grid.classList.remove('measure-columns');
+  }
+}
+
+const measurements = new WeakMap<Element, () => Measurement | undefined>();
+const observer = new ResizeObserver(entries => {
+  const changed: Measurement[] = [];
+  for (const entry of entries) {
+    const item = measurements.get(entry.target)?.();
+    if (item) changed.push(item);
+  }
+  measureTogether(changed);
+});
 
 export function useColumnLayout(section: () => TableSchema, saved: () => Record<string, number> | undefined) {
   const table = ref<HTMLTableElement>();
   const natural = shallowRef<NaturalLayout>();
   const draft = ref<{ key: string; width: number } | null>(null);
   const customized = computed(() => section().fields.some(field => saved()?.[field.key] !== undefined));
-  let observer: ResizeObserver;
+  let container: HTMLElement | null = null;
 
-  // Measure the browser's original column layout; hold the other columns steady during the drag.
-  function measure() {
-    const el = table.value;
-    const header = el?.tHead?.rows[0];
-    if (!el || !header || !el.parentElement) return;
-    el.classList.add('measure-columns');
-    try {
+  function measurement(force = false): Measurement | undefined {
+    const grid = table.value;
+    const header = grid?.tHead?.rows[0];
+    if (!grid || !header || !grid.parentElement || (!force && !customized.value)) return;
+    const viewport = grid.parentElement.clientWidth;
+    if (!force && viewport === natural.value?.viewport) return;
+    const read = () => {
       const fields = Object.fromEntries(section().fields.map(({ key }, index) =>
         [key, header.cells[index].getBoundingClientRect().width]));
-      natural.value = { fields, actions: header.cells[header.cells.length - 1].getBoundingClientRect().width,
-        viewport: el.parentElement.clientWidth };
-    } finally {
-      el.classList.remove('measure-columns');
-    }
+      natural.value = { fields, actions: header.cells[header.cells.length - 1].getBoundingClientRect().width, viewport };
+    };
+    return { grid, read };
+  }
+
+  function measure() {
+    const item = measurement(true);
+    if (item) measureTogether([item]);
   }
 
   function preview(key: string, width: number) {
@@ -56,13 +81,18 @@ export function useColumnLayout(section: () => TableSchema, saved: () => Record<
   }, { flush: 'post' });
   watch(() => section().id, () => { natural.value = undefined; draft.value = null; });
   onMounted(() => {
-    if (customized.value) measure();
-    observer = new ResizeObserver(() => {
-      if (customized.value && table.value?.parentElement?.clientWidth !== natural.value?.viewport) measure();
-    });
-    if (table.value?.parentElement) observer.observe(table.value.parentElement);
+    container = table.value?.parentElement ?? null;
+    if (!container) return;
+    // Initially the columns already use the browser's automatic layout.
+    measurement()?.read();
+    measurements.set(container, measurement);
+    observer.observe(container);
   });
-  onBeforeUnmount(() => observer?.disconnect());
+  onBeforeUnmount(() => {
+    if (!container) return;
+    observer.unobserve(container);
+    measurements.delete(container);
+  });
 
   return { table, layout, preview, cancel: () => { draft.value = null; } };
 }

@@ -30,6 +30,8 @@ function measurePage(area: HTMLElement, cards: HTMLElement[], sections: SectionP
     }
   } else {
     area.style.removeProperty('--record-preview-lines');
+    // Even the section headings and gaps already fill the viewport.
+    if (available <= 0) return 0;
   }
 
   const pages = tables.map(({ body, total, offset, pagerHeight }) => {

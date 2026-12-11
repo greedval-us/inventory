@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watchEffect } from 'vue';
+import { onMounted, ref, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 import Sidebar from './components/Sidebar.vue';
 import { useThemeStore } from './stores/themeStore.js';
@@ -10,6 +10,14 @@ import { useStartupScreen } from './startup/useStartupScreen';
 
 const theme = useThemeStore();
 const appearance = useAppearanceStore();
+const workspace = ref<HTMLElement>();
+const workspaceWidth = ref<string>();
+
+function onSidebarResize(active: boolean) {
+  // Move the workspace with the divider, then reflow its tables once on release.
+  workspaceWidth.value = active && workspace.value ? workspace.value.offsetWidth + 'px' : undefined;
+}
+
 const startup = useStartupScreen({ theme, appearance, registry: useRegistryStore(), router: useRouter() });
 watchEffect(() => { document.documentElement.dataset.theme = theme.theme; });
 watchEffect(() => { applyAppearance(document.documentElement, appearance.appearance); });
@@ -18,8 +26,8 @@ onMounted(startup.start);
 
 <template>
   <div class="app-shell">
-    <Sidebar />
-    <main class="workspace">
+    <Sidebar @resizing="onSidebarResize" />
+    <main ref="workspace" class="workspace" :style="{ width: workspaceWidth }">
       <RouterView v-slot="{ Component }">
         <component :is="Component" class="workspace-page" />
       </RouterView>
