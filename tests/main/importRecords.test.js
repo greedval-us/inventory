@@ -36,6 +36,21 @@ test('импорт дополняет раздел и индексирует н�
   assert.deepEqual(catalog.searchRecords({ query: '30.04.2026', field: 'Срок' }).rows, [added[0]]);
 });
 
+test('при импорте каждое поле списка сохраняет своё написание вариантов и отклоняет чужие', t => {
+  const { catalog, table, add } = fixture(t, [
+    { label: 'Откуда', type: 'select', options: ['Офис', 'Склад'] },
+    { label: 'Куда', type: 'select', options: ['ОФИС', 'Цех'] },
+  ]);
+  const row = { f_1: ' офис ', f_2: 'офис' };
+  assert.throws(() => add([row, { f_2: 'склад' }]), /Куда/);
+  assert.equal(catalog.searchRecords().total, 0);
+  assert.deepEqual(add([row, { f_1: 'склад', f_2: 'ЦЕХ' }]), { added: 2 });
+  assert.deepEqual(catalog.searchRecords().rows.map(record => record.values), [
+    { f_1: 'Склад', f_2: 'Цех' }, { f_1: 'Офис', f_2: 'ОФИС' },
+  ]);
+  assert.deepEqual(catalog.getTable(table.id), table);
+});
+
 test('ошибка в конце пакета откатывает данные и поисковый индекс, после исправления импорт можно повторить', t => {
   const { catalog, table, add } = fixture(t, [{ label: 'Код', type: 'text', required: true }]);
   const prior = catalog.saveRecord({ tableId: table.id, values: { f_1: 'Исходная строка' } });

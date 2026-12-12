@@ -113,7 +113,7 @@ test('названия листов остаются допустимыми и �
   assert.equal(new Set(actual.map(name => name.toLowerCase())).size, names.length);
   for (const name of actual) {
     assert.ok(name.length && name.length <= 31 && name.isWellFormed());
-    assert.doesNotMatch(name, /[\\:*?/\[\]]|^'|'$|^history$/i);
+    assert.doesNotMatch(name, /[\\:*?/[\]]|^'|'$|^history$/i);
   }
 });
 

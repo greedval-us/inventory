@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import { ChevronLeft, ChevronRight, Copy, Images, Paperclip, Pencil, Trash2 } from 'lucide-vue-next';
 import { normalizeHexColor } from '../../shared/colors.js';
 import { contrastingInk } from '../appearance/applyAppearance.js';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { useRegistryStore } from '../stores/registryStore';
-import { displayCell, errorMessage, type Attachment, type RegistryRow, type TableField, type TableSchema } from './catalog';
+import { displayCell, errorMessage, type Attachment, type Cell, type RegistryRow, type TableField, type TableSchema } from './catalog';
 import { PhotoPreviewDialog } from './asyncDialogs';
 import SortableColumnHeader from './SortableColumnHeader.vue';
 import { useColumnLayout } from './useColumnLayout';
@@ -13,7 +13,8 @@ import { useColumnLayout } from './useColumnLayout';
 const props = defineProps<{ table: TableSchema; rows: RegistryRow[]; total: number; offset: number; pageSize: number }>();
 const store = useRegistryStore();
 const sort = computed(() => store.sorts[props.table.id]);
-const { table: grid, layout, preview, cancel } = useColumnLayout(() => props.table, () => store.columnWidths[props.table.id]);
+const grid = useTemplateRef<HTMLTableElement>('grid');
+const { layout, preview, cancel } = useColumnLayout(grid, () => props.table, () => store.columnWidths[props.table.id]);
 const emit = defineEmits<{ edit: [row: RegistryRow]; copied: []; remove: [row: RegistryRow] }>();
 const photos = shallowRef<{ recordId: number; fieldKey: string; files: Attachment[] }>();
 const copying = ref(new Set<number>());
@@ -27,9 +28,13 @@ function rowStyle(row: RegistryRow) {
   }
 }
 
+function hasFiles(value: Cell): value is Attachment[] {
+  return Array.isArray(value) && value.length > 0;
+}
+
 function openFiles(row: RegistryRow, field: TableField) {
   const files = row.values[field.key];
-  if (field.fileKind === 'image' && Array.isArray(files) && files.length) {
+  if (field.fileKind === 'image' && hasFiles(files)) {
     photos.value = { recordId: row.id, fieldKey: field.key, files };
   } else {
     emit('edit', row);
@@ -66,10 +71,10 @@ function resize(key: string, width: number) {
     <span aria-live="polite" aria-atomic="true">{{ offset + 1 }}–{{ offset + rows.length }} из {{ total }}</span>
     <div class="pager">
       <button type="button" class="icon-button" :aria-label="'Предыдущая страница — ' + table.name"
-        :aria-controls="'record-grid-' + table.id" :disabled="offset === 0"
+        :aria-controls="'record-grid-' + table.id" :disabled="store.loading || offset === 0"
         @click="store.goToPage(table.id, -1)"><ChevronLeft :size="18" aria-hidden="true" /></button>
       <button type="button" class="icon-button" :aria-label="'Следующая страница — ' + table.name"
-        :aria-controls="'record-grid-' + table.id" :disabled="offset + rows.length >= total"
+        :aria-controls="'record-grid-' + table.id" :disabled="store.loading || offset + rows.length >= total"
         @click="store.goToPage(table.id, 1)"><ChevronRight :size="18" aria-hidden="true" /></button>
     </div>
   </nav>
@@ -89,7 +94,7 @@ function resize(key: string, width: number) {
       </tr></thead>
       <tbody><tr v-for="row in rows" :key="row.id" :style="rowStyle(row)">
         <td v-for="field in table.fields" :key="field.key" :data-kind="field.type">
-          <button v-if="field.type === 'files' && Array.isArray(row.values[field.key]) && row.values[field.key].length"
+          <button v-if="field.type === 'files' && hasFiles(row.values[field.key])"
             type="button" class="cell-files" aria-haspopup="dialog" :data-action="field.fileKind === 'image' ? 'view-photos' : 'view-attachments'"
             :title="displayCell(field.type, row.values[field.key])" @click="openFiles(row, field)">
             <component :is="field.fileKind === 'image' ? Images : Paperclip" :size="13" aria-hidden="true" />

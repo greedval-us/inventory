@@ -5,31 +5,54 @@ const sidebar = 'document.querySelector("aside").getBoundingClientRect()';
 const workspace = 'document.querySelector("main").getBoundingClientRect()';
 const savedWidth = 272;
 
+export async function showWideSidebar(window, waitFor) {
+  // Fit the runner's desktop and wait for Chromium to apply the resize before measuring the handle.
+  window.setContentSize(1000, 680);
+  const [width, height] = window.getContentSize();
+  await waitFor(`Math.abs(innerWidth - ${width}) <= 1 && Math.abs(innerHeight - ${height}) <= 1 && ${handle}?.getClientRects().length`);
+}
+
+// Each test section has a single field. Compare by table ID so reordering the sidebar is harmless.
+const columns = `Object.fromEntries(Array.from(document.querySelectorAll('main .custom-columns'),
+  table => [table.id.slice('record-grid-'.length), Math.round(table.querySelector('th[data-kind]').getBoundingClientRect().width)]))`;
+
+async function expectSavedColumns(evaluate, waitFor) {
+  const stored = await evaluate('window.inventory.listColumnWidths()');
+  const expected = Object.fromEntries(Object.entries(stored).map(([id, fields]) => [id, fields.f_1]));
+  assert.equal(Object.keys(expected).length, 2);
+  // A custom-columns class can be present before the first fixed-layout frame has been painted.
+  await waitFor(`JSON.stringify(${columns}) === ${JSON.stringify(JSON.stringify(expected))}`);
+  return expected;
+}
+
 export async function checkSidebarWidth(window, evaluate, waitFor, phase) {
-  const expectWidth = width => waitFor(
-    `Math.abs(${sidebar}.width - ${width}) <= 1 && Math.abs(${workspace}.left - ${width}) <= 1`
-  );
-  await waitFor(handle + '?.getClientRects().length');
-  const columns = `Array.from(document.querySelectorAll('main .custom-columns th[data-kind]'),
-    cell => Math.round(cell.getBoundingClientRect().width))`;
+  async function expectWidth(width) {
+    try {
+      await waitFor(`Math.abs(${sidebar}.width - ${width}) <= 1 && Math.abs(${workspace}.left - ${width}) <= 1`);
+    } catch (cause) {
+      const actual = await evaluate(`({ sidebar: ${sidebar}.width, workspace: ${workspace}.left, viewport: innerWidth })`);
+      throw new Error('Expected sidebar width ' + width + 'px, measured ' + JSON.stringify(actual), { cause });
+    }
+  }
   if (phase === 'sidebarOrderRestart') {
     await expectWidth(savedWidth);
-    await waitFor(columns + '.length === 2');
+    await expectSavedColumns(evaluate, waitFor);
     window.setContentSize(640, 480);
-    await waitFor(`innerWidth <= 760 && !${handle}?.getClientRects().length && ${sidebar}.width === innerWidth`);
-    window.setContentSize(1100, 760);
-    await waitFor('innerWidth > 1000 && ' + handle + '?.getClientRects().length');
+    // innerWidth is an integer, while both boxes can have fractional widths at 125% scale.
+    await waitFor(`innerWidth <= 760 && !${handle}?.getClientRects().length &&
+      ${sidebar}.width === document.documentElement.getBoundingClientRect().width`);
+    await showWideSidebar(window, waitFor);
     await expectWidth(savedWidth);
     return;
   }
 
-  await evaluate(`Array.from(document.querySelectorAll('main .column-resize')).slice(0, 2)
-    .forEach(handle => handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })))`);
-  await waitFor(columns + '.length === 2');
-  const savedColumns = await evaluate(columns);
   const input = window.webContents.debugger;
   input.attach('1.3');
   try {
+    await evaluate('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(resolve)))');
+    await evaluate(`Array.from(document.querySelectorAll('main .column-resize')).slice(0, 2)
+      .forEach(handle => handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })))`);
+    const savedColumns = await expectSavedColumns(evaluate, waitFor);
     async function dragTo(width, cancel = false) {
       const grid = 'document.querySelector("main .grid-scroll").clientWidth';
       const gridWidth = await evaluate(grid);
@@ -39,9 +62,13 @@ export async function checkSidebarWidth(window, evaluate, waitFor, phase) {
       const y = Math.round(bounds.top + bounds.height / 2);
       const targetX = x + width - start;
       const mouse = (type, x, buttons) => input.sendCommand('Input.dispatchMouseEvent', {
-        type, x, y, buttons, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1,
+        type, x, y, buttons, button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
+        clickCount: type === 'mouseMoved' ? 0 : 1,
       });
+      await waitFor(`${handle}.contains(document.elementFromPoint(${x}, ${y}))`);
+      await mouse('mouseMoved', x, 0);
       await mouse('mousePressed', x, 1);
+      await waitFor(`document.activeElement === ${handle} && document.querySelector("main").style.width !== ""`);
       const middle = Math.round((start + width) / 2);
       await mouse('mouseMoved', x + middle - start, 1);
       await expectWidth(middle);

@@ -28,6 +28,43 @@ function parseMonth(value) {
   return /^\d{4}-(?:0[1-9]|1[0-2])$/.test(iso) ? iso : null;
 }
 
+// Compare significant digits and powers of ten, ignoring commas, padding and exponent notation.
+function decimalIdentity(value) {
+  const [mantissa, exponent = '0'] = String(value).toLowerCase().replace(',', '.').split('e');
+  const [whole, fraction = ''] = mantissa.replace(/^[+-]/, '').split('.');
+  const digits = (whole + fraction).replace(/^0+/, '');
+  if (!digits) return '0';
+  const significant = digits.replace(/0+$/, '');
+  const power = Number(exponent) - fraction.length + digits.length - significant.length;
+  return (mantissa.startsWith('-') ? '-' : '') + significant + 'e' + power;
+}
+
+function parseNumber(field, value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string' || !/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(value)) {
+    throw new CatalogError('Введите число в поле «' + field.label + '», например 12,5.');
+  }
+  const number = Number(value.replace(',', '.'));
+  const decimal = decimalIdentity(value);
+  // A rounded integer can print as the input decimal while storing a different integer.
+  const largeInteger = Number.isInteger(number) && !Number.isSafeInteger(number);
+  if (!Number.isFinite(number) || decimal !== decimalIdentity(number)
+    || (largeInteger && decimal !== decimalIdentity(BigInt(number)))) {
+    throw new CatalogError('Число в поле «' + field.label + '» нельзя сохранить без потери точности. Для точной записи выберите тип «Текст».');
+  }
+  return number;
+}
+
+// Build a separate index for each list in a batch. Keep the persisted field definitions unchanged.
+export function prepareImportFields(fields) {
+  return fields.map(field => {
+    if (field.type !== 'select') return field;
+    const optionIndex = new Map();
+    for (const option of field.options) optionIndex.set(normalizeLabel(option), option);
+    return { ...field, optionIndex };
+  });
+}
+
 export function cellValue(field, raw) {
   const value = typeof raw === 'string' ? raw.trim() : raw;
   if (value == null || value === '') {
@@ -58,14 +95,8 @@ export function cellValue(field, raw) {
       if (month !== null) return month;
       break;
     }
-    case 'number': {
-      if (typeof value === 'number' && Number.isFinite(value)) return value;
-      if (typeof value === 'string' && /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(value)) {
-        const number = Number(value.replace(',', '.'));
-        if (Number.isFinite(number)) return number;
-      }
-      break;
-    }
+    case 'number':
+      return parseNumber(field, value);
     case 'checkbox': {
       if (typeof value === 'boolean') return value;
       const token = String(value).toLowerCase();
@@ -75,7 +106,7 @@ export function cellValue(field, raw) {
     }
     case 'select': {
       const key = normalizeLabel(String(value));
-      const option = field.options.find(item => normalizeLabel(item) === key);
+      const option = field.optionIndex ? field.optionIndex.get(key) : field.options.find(item => normalizeLabel(item) === key);
       if (option !== undefined) return option;
       break;
     }

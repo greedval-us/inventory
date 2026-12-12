@@ -11,6 +11,23 @@ function fixture(t) {
   return createCatalog(database);
 }
 
+test('числа сохраняются без молчаливого округления при создании и изменении записи', t => {
+  const catalog = fixture(t);
+  const { id: tableId } = catalog.createTable({ name: 'Измерения', fields: [{ label: 'Вес', type: 'number' }] });
+  const save = (value, id) => catalog.saveRecord({ tableId, id, values: { f_1: value } });
+  const original = save(' +0012,5000 ');
+  assert.equal(original.values.f_1, 12.5);
+  for (const input of ['9007199254740993', '1000000000000000100', '0,123456789012345678', '1e-500', '1e500']) {
+    for (const id of [undefined, original.id]) assert.throws(() => save(input, id), /Вес.*точности.*«Текст»/);
+  }
+  assert.deepEqual(catalog.searchRecords().rows, [original]);
+  for (const [input, expected] of [['-2,50E+2', -250], ['0.1', 0.1], ['5e-324', Number.MIN_VALUE],
+    ['9007199254740992', 2 ** 53], ['0e-500', 0], [0, 0], ['', null]]) {
+    save(input, original.id);
+    assert.equal(catalog.searchRecords().rows[0].values.f_1, expected);
+  }
+});
+
 test('копия записи сохраняет исторические значения и доступна для поиска в том же разделе', t => {
   const catalog = fixture(t);
   const table = catalog.createTable({ name: 'Приборы', fields: [

@@ -6,18 +6,12 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { absolutePath, sameFile } from '../database/databaseFiles.js';
+import { requireId, uuidPattern } from './fileNames.js';
 
-const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const validId = new RegExp('^' + uuid + '$');
-const managedName = new RegExp('^Inventory-' + uuid + '$', 'i');
-const draftName = new RegExp('^draft-(\\d+)-(' + uuid + ')$');
+const managedName = new RegExp('^Inventory-' + uuidPattern + '$', 'i');
+const draftName = new RegExp('^draft-(\\d+)-(' + uuidPattern + ')$');
 const marker = '.inventory-storage.json';
 const key = 'attachmentStorage';
-
-export function requireId(id) {
-  if (typeof id !== 'string' || !validId.test(id)) throw new CatalogError('Некорректный идентификатор вложения.');
-  return id;
-}
 
 export function newState(databasePath, parent = null) {
   return { id: randomUUID(), databasePath, parent };
@@ -94,13 +88,18 @@ export function openFolder(state, create = false, candidate = folderOf(state)) {
   return candidate;
 }
 
-export function findStore(state, candidates) {
-  for (const path of new Set(candidates)) {
-    if (!path) continue;
-    try { return openFolder(state, false, path); } catch {
-      // A backup may have travelled with a relocated database or removable drive.
-      // Only accept a directory with the recorded namespace and original owner marker.
-    }
+export function findStore(state, candidates, saved, { checkOnCopy = false } = {}) {
+  const paths = [...new Set(candidates.filter(Boolean))];
+  for (const path of paths) {
+    try {
+      const folder = openFolder(state, false, path);
+      // Try a local backup before touching a potentially offline original.
+      // With no fallback left, a move can validate files incrementally as it copies.
+      if (!checkOnCopy || path !== paths.at(-1)) {
+        for (const file of saved) checkedBlob(folder, file);
+      }
+      return folder;
+    } catch { /* Try the next folder with a matching owner and a complete set of files. */ }
   }
   return null;
 }
@@ -149,12 +148,17 @@ export function prepareCopy(source, state, saved, drafts) {
   const created = [];
   openFolder(state, true);
   function* files() {
-    for (const attachment of [...saved, ...drafts]) {
+    for (const attachment of saved) {
       const to = objectPath(target, attachment.id);
       yield [checkedBlob(source, attachment), to];
       created.push(to);
     }
-    for (const { id } of drafts) {
+    // Unsaved files belong to this session, even when the saved files come from a backup.
+    for (const file of drafts) {
+      const { id } = file;
+      const to = objectPath(target, id);
+      yield [checkedBlob(openFolder(file.state), file), to];
+      created.push(to);
       const draft = draftPath(target, id);
       writeFileSync(draft, '', { flag: 'wx' });
       created.push(draft);

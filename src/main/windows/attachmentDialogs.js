@@ -1,5 +1,6 @@
 import { win32 } from 'node:path';
 import { attachmentKind } from '../../shared/attachmentKinds.js';
+import { isValidWindowsName } from '../attachments/fileNames.js';
 
 export function createAttachmentDialogs({ dialog, getWindow, services }) {
   // A dialog result belongs to the window and database which requested it.
@@ -29,7 +30,7 @@ export function createAttachmentDialogs({ dialog, getWindow, services }) {
       const file = services.attachments.describe(input?.id);
       // An imported database can contain filenames created on a different operating system.
       const name = win32.basename(file.name).replace(/[<>:"|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '');
-      const defaultPath = !name || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name) ? 'Вложение' : name;
+      const defaultPath = isValidWindowsName(name) ? name : 'Вложение';
       return choose(window => dialog.showSaveDialog(window, {
         title: 'Сохранить вложение как', defaultPath,
         properties: ['showOverwriteConfirmation', 'createDirectory'],

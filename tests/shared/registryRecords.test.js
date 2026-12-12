@@ -45,6 +45,32 @@ test('disposing registry records cancels the queued search', async t => {
 
 for (const id of [null, 1]) {
   const label = id === null ? 'grouped' : 'single-section';
+  test(`the old ${label} pager cannot skip the first page of a new search`, async t => {
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    const requests = [];
+    const load = input => {
+      requests.push(input);
+      if (requests.length === 1) return Promise.resolve(id === null ? [{ ...grouped[0], total: 2 }] : { ...page, total: 2 });
+      started.resolve(input);
+      return response.promise;
+    };
+    const { records } = setup(t, { searchRecords: load, searchRecordGroups: load }, id);
+    records.setPageSize(1);
+    await records.loadRows();
+    records.search('Document');
+    records.goToPage(1, 1);
+    assert.equal(requests.length, 1, 'Click during the search delay must leave the timer intact');
+    const input = await started.promise;
+    assert.equal(input.query, 'Document');
+    assert.equal(id === null ? input.offsets[1] ?? 0 : input.offset, 0);
+    records.goToPage(1, 1);
+    assert.equal(requests.length, 2, 'Click while waiting for search results must be ignored');
+    response.resolve(id === null ? grouped : page);
+    await response.promise;
+    assert.equal(records.loading.value, false);
+  });
+
   test(`disposing registry records ignores a pending ${label} response`, async t => {
     const response = Promise.withResolvers();
     const { records, scope } = setup(t, {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Check, SearchX } from 'lucide-vue-next';
 import DesignIcon from '../appearance/DesignIcon.vue';
@@ -18,7 +18,8 @@ import '../registry/registry-view.css';
 
 const store = useRegistryStore();
 const appearance = useAppearanceStore();
-const { resultsArea, pageSections, scheduleMeasure } = useRegistryPageSize(store);
+const resultsArea = useTemplateRef<HTMLElement>('resultsArea');
+const { pageSections, scheduleMeasure } = useRegistryPageSize(store, resultsArea);
 const route = useRoute();
 const router = useRouter();
 const editing = ref(false);

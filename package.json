@@ -19,8 +19,10 @@
     "build": "npm run build:preload && vite build",
     "test": "node --test tests/main/*.test.js tests/shared/*.test.js",
     "test:performance": "node --expose-gc scripts/checkPerformance.mjs",
+    "lint": "eslint src tests scripts *.js *.cjs",
+    "typecheck": "vue-tsc --noEmit",
     "check:files": "node scripts/checkRepositoryFiles.mjs",
-    "check": "npm test && npm run build",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "test:desktop": "npm run build && node scripts/checkDesktop.mjs",
     "test:startup": "npm run build && node scripts/checkStartup.mjs",
     "pack:win": "npm run build && electron-builder --config electron-builder.config.cjs --win --dir",
@@ -29,18 +31,25 @@
     "test:win7": "node scripts/legacy/checkWindows.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@typescript-eslint/parser": "8.75.0",
     "@vitejs/plugin-vue": "6.0.1",
     "electron": "45.4.1",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-vue": "10.13.0",
+    "globals": "17.15.0",
     "lucide-vue-next": "0.536.0",
     "pinia": "3.0.3",
     "resedit": "3.1.0",
     "rimraf": "file:scripts/packaging/temp-cleanup",
     "tar": "8.1.4",
+    "typescript": "5.9.3",
     "vite": "7.3.7",
     "vue": "3.5.44",
-    "vue-router": "4.5.1"
+    "vue-router": "4.5.1",
+    "vue-tsc": "3.4.1"
   },
   "overrides": {
     "@electron/asar@^3": "4.3.4",

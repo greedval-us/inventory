@@ -37,11 +37,11 @@ jobs:
       - name: Проверить зависимости
         run: npm audit
 
-      - name: Проверить логику приложения и SQLite
-        run: npm test
+      - name: Проверить код, типы и SQLite, собрать приложение
+        run: npm run check
 
-      - name: Собрать приложение и проверить интерфейс Electron
-        run: npm run test:desktop
+      - name: Проверить интерфейс Electron
+        run: node scripts/checkDesktop.mjs
 
       - name: Собрать приложение x86 на Electron 22
         run: npm run build:win7 -- --dir --publish never

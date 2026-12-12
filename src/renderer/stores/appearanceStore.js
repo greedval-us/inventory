@@ -4,6 +4,7 @@ import { DEFAULT_APPEARANCE, validateAppearance } from '../../shared/settings.js
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 
 export const useAppearanceStore = defineStore('appearance', () => {
+  /** @type {import('vue').ShallowRef<ReturnType<typeof validateAppearance>>} */
   const appearance = shallowRef(DEFAULT_APPEARANCE);
   const ready = ref(false);
   const saving = ref(false);

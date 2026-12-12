@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import { readFile } from 'node:fs/promises';
 import { CatalogError } from '../../shared/catalogError.js';
 import { formatCellValue } from '../../shared/catalogFields.js';
+import { prepareImportFields } from '../catalog/cellValues.js';
 import { excelValue, importCell, isEmpty } from './excelCell.js';
 
 const MAX_ISSUES = 100;
@@ -115,7 +116,7 @@ export async function readImportBook(filePath) {
     inspect(sheetName, hasHeader, fields) {
       const sheet = workbook.worksheets.find(item => item.name === sheetName);
       if (!sheet || typeof hasHeader !== 'boolean') throw new CatalogError('Выберите лист и укажите, есть ли заголовок в первой строке.');
-      return inspectSheet(sheet, hasHeader, fields, workbook.properties.date1904);
+      return inspectSheet(sheet, hasHeader, prepareImportFields(fields), workbook.properties.date1904);
     },
   };
 }

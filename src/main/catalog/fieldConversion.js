@@ -3,6 +3,8 @@ import { formatCellValue, normalizeLabel } from '../../shared/catalogFields.js';
 import { cellValue } from './cellValues.js';
 import { rowsForUpdate, storedRows } from './storedRows.js';
 
+const PREVIEW_OPTION_LIMIT = 8;
+
 function conversionError(field, raw, id) {
   const value = String(raw).replaceAll('\0', '␀');
   return new CatalogError(`В записи №${id} значение «${value}» поля «${field.label}» нельзя преобразовать в выбранный тип.`);
@@ -28,20 +30,9 @@ export function previewStoredOptions(db, name, field) {
   const options = [];
   for (const choice of choices.values()) {
     options.push(choice);
-    if (options.length === 8) break;
+    if (options.length === PREVIEW_OPTION_LIMIT) break;
   }
   return { options, total: choices.size };
-}
-
-// Express a decimal as significant digits and a power of ten, ignoring purely textual formatting.
-function decimalIdentity(value) {
-  const [mantissa, exponent = '0'] = String(value).trim().toLowerCase().replace(',', '.').split('e');
-  const [whole, fraction = ''] = mantissa.replace(/^[+-]/, '').split('.');
-  const digits = (whole + fraction).replace(/^0+/, '');
-  if (!digits) return '0';
-  const significant = digits.replace(/0+$/, '');
-  const power = Number(exponent) - fraction.length + digits.length - significant.length;
-  return (mantissa.startsWith('-') ? '-' : '') + significant + 'e' + power;
 }
 
 function temporalInput(from, to, raw) {
@@ -68,14 +59,6 @@ function convertedValue({ source, target, options }, raw, id) {
   } catch (error) {
     if (error instanceof CatalogError) throw conversionError(target, raw, id);
     throw error;
-  }
-  if (target.type === 'number' && typeof input === 'string') {
-    const decimal = decimalIdentity(input);
-    // A large rounded integer can print as the input decimal while actually storing a different integer.
-    const largeInteger = Number.isInteger(result) && !Number.isSafeInteger(result);
-    if (decimal !== decimalIdentity(result) || (largeInteger && decimal !== decimalIdentity(BigInt(result)))) {
-      throw conversionError(target, raw, id);
-    }
   }
   return typeof result === 'boolean' ? Number(result) : result;
 }

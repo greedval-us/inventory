@@ -2,8 +2,8 @@ import ExcelJS from 'exceljs';
 import { CatalogError } from '../../shared/catalogError.js';
 import { cellValue } from '../catalog/cellValues.js';
 
+const ERROR_OPTION_LIMIT = 6;
 const examples = {
-  number: 'Введите число, например 12,5.',
   date: 'Введите дату, например 31.12.2026.',
   datetime: 'Введите дату и время с точностью до минуты, например 31.12.2026 14:30.',
   month: 'Введите месяц и год, например 12.2026.',
@@ -74,8 +74,8 @@ export function importCell(field, value, cell, date1904) {
   } catch (error) {
     if (!(error instanceof CatalogError) || isEmpty(value)) throw error;
     if (field.type === 'select') {
-      const options = field.options.slice(0, 6).map(option => '«' + option + '»').join(', ');
-      const more = field.options.length > 6 ? '…' : '.';
+      const options = field.options.slice(0, ERROR_OPTION_LIMIT).map(option => '«' + option + '»').join(', ');
+      const more = field.options.length > ERROR_OPTION_LIMIT ? '…' : '.';
       throw new CatalogError('Допустимые значения — ' + options + more);
     }
     throw new CatalogError(examples[field.type] ?? error.message);

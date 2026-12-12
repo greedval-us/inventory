@@ -3,7 +3,7 @@ import { nextTick, ref } from 'vue';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-vue-next';
 import { FIELD_TYPE_LABELS } from '../../shared/catalogFields.js';
 import { ATTACHMENT_KINDS } from '../../shared/attachmentKinds.js';
-import { fieldDraft, type FieldDraft } from './fieldDraft';
+import { canCollectOptions, fieldDraft, type FieldDraft } from './fieldDraft';
 import FieldOptionPreview from './FieldOptionPreview.vue';
 import SelectOptionEditor from './SelectOptionEditor.vue';
 
@@ -86,9 +86,12 @@ function removeField(id: number) {
         </label>
         <template v-if="field.type === 'select'">
           <SelectOptionEditor v-if="field.source?.type === 'select'" v-model="field.choices" />
-          <FieldOptionPreview v-else-if="field.source && tableId != null" v-model="field.options"
+          <FieldOptionPreview v-else-if="field.source && canCollectOptions(field.source) && tableId != null" v-model="field.options"
             :table-id="tableId" :field-key="field.source.key" />
           <label v-else class="control list-options">
+            <small v-if="field.source?.type === 'files'" role="status">
+              Сменить тип можно, только если в этом поле нет вложений. Введите варианты вручную.
+            </small>
             Варианты списка, по одному на строке
             <textarea v-model="field.options" name="fieldOptions" rows="2" required />
           </label>

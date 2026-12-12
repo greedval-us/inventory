@@ -1,4 +1,5 @@
 import { app, dialog, ipcMain, protocol } from 'electron';
+import { APP_ID } from '../shared/runtime.js';
 import { createApplicationServices } from './createApplicationServices.js';
 import { registerIpcHandlers } from './ipc/registerIpcHandlers.js';
 import { createMainWindow } from './windows/createMainWindow.js';
@@ -6,7 +7,7 @@ import { getRendererUrl } from './windows/rendererUrl.js';
 import { createPhotoProtocol, photoScheme } from './windows/photoProtocol.js';
 
 app.setName('Inventory');
-app.setAppUserModelId('com.greedval.inventory');
+app.setAppUserModelId(APP_ID);
 
 if (app.requestSingleInstanceLock()) {
   app.whenReady().then(start).catch(reportStartupError);

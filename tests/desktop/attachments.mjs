@@ -112,6 +112,13 @@ export async function checkAttachments(window, evaluate, waitFor, profile, phase
     assert.equal(dirname(active), chosen, 'The folder must survive a full restart');
     await openSection();
     await waitFor(cell + '?.textContent.includes(' + JSON.stringify(first) + ')');
+    await click(action('manage-section'));
+    await fill('dialog select[name=fieldType]', 'select', 'change');
+    await waitFor(q('dialog textarea[name=fieldOptions]') + '?.required');
+    assert.equal(await evaluate(q('dialog [data-preview=field-options]')), null);
+    assert.ok(await evaluate(q('dialog .list-options') + '.textContent.includes("нет вложений")'));
+    await click('dialog .sheet-close');
+    await waitFor('!document.querySelector("dialog[open]")');
     await click(action('view-attachments'));
     await waitFor(q(field + ' li[data-attachment-id]') + ' !== null');
     const ids = await evaluate('Array.from(document.querySelectorAll(' + JSON.stringify(field + ' li[data-attachment-id]') +

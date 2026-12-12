@@ -23,6 +23,25 @@ test('диалог выбирает несколько файлов нужной
   assert.deepEqual(await api.pick({ ...owner, filePaths: ['unselected.txt'] }), ['ok']);
 });
 
+test('диалог сохранения заменяет зарезервированные имена Windows и убирает недопустимые символы', async () => {
+  const window = { isDestroyed: () => false };
+  for (const [name, expected] of [
+    ['CON.txt', 'Вложение'], ['lPt9', 'Вложение'], ['...', 'Вложение'],
+    ['архив/фото?.jpg. ', 'фото_.jpg'], ['комплект.jpg', 'комплект.jpg'],
+  ]) {
+    const api = createAttachmentDialogs({
+      getWindow: () => window,
+      dialog: { showSaveDialog(parent, options) {
+        assert.equal(parent, window);
+        assert.equal(options.defaultPath, expected);
+        return { canceled: true };
+      } },
+      services: { info: {}, attachments: { describe: () => ({ id: 'one', name }) } },
+    });
+    assert.equal(await api.saveAs({ id: 'one' }), null);
+  }
+});
+
 test('смена базы во время выбора пути отменяет сохранение вложения и смену папки', async () => {
   const window = { isDestroyed: () => false };
   const info = { databasePath: 'first.sqlite' };

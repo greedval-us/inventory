@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { CatalogError } from '../../shared/catalogError.js';
-import { cellValue, recordSearch } from './cellValues.js';
+import { cellValue, prepareImportFields, recordSearch } from './cellValues.js';
 import { getTable } from './tables.js';
 import { physicalName } from './tableStorage.js';
 import { positiveId } from './schema.js';
@@ -79,7 +79,7 @@ export function importRecords(db, request) {
     throw new CatalogError('Поля раздела изменились. Откройте предварительный просмотр заново.');
   }
   if (!Array.isArray(request.rows)) throw new CatalogError('Укажите строки для импорта.');
-  const insert = prepareRecordInsert(db, table);
+  const insert = prepareRecordInsert(db, { ...table, fields: prepareImportFields(table.fields) });
   for (const values of request.rows) insert(values);
   return { added: request.rows.length };
 }

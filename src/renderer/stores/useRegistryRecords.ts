@@ -118,6 +118,8 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
   }
 
   function goToPage(id: number, direction: -1 | 1) {
+    // A new search keeps the old grid visible until its first page arrives.
+    if (loading.value) return;
     const group = groups.value.find(group => group.tableId === id);
     const start = group?.offset ?? offset.value;
     if (pendingLoads && (offsets[id] ?? 0) !== start) return;
@@ -134,7 +136,7 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
       setOffset(id, previous ?? Math.max(0, start - pageSize.value));
     }
     const sameSize = oldSize === pageSize.value;
-    const groupId = sameSize && group && !loading.value && !pendingLoads ? id : undefined;
+    const groupId = sameSize && group && !pendingLoads ? id : undefined;
     return loadRows({ keepResults: sameSize, groupId });
   }
 

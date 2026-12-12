@@ -5,6 +5,10 @@ import type { Cell, TableField } from './catalog';
 
 const props = defineProps<{ field: TableField }>();
 const value = defineModel<Cell>({ required: true });
+const text = computed({
+  get: () => typeof value.value === 'string' ? value.value : '',
+  set: (raw: string) => { value.value = raw; },
+});
 const hintId = computed(() => props.field.hint ? 'record-hint-' + props.field.key : undefined);
 const choice = computed({
   get: () => value.value ?? '',
@@ -51,9 +55,10 @@ const color = computed(() => normalizeHexColor(colorCode.value));
         </template>
         <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
       </select>
-      <input v-else-if="field.type === 'number'" v-model.number="value" type="number" step="any" :name="field.key"
+      <!-- Keep the original decimal until the main process checks for rounding. -->
+      <input v-else-if="field.type === 'number'" v-model="value" type="text" inputmode="decimal" :name="field.key"
         :required="field.required" :aria-describedby="hintId" />
-      <textarea v-else-if="field.type === 'text'" v-model="value" rows="1" :name="field.key"
+      <textarea v-else-if="field.type === 'text'" v-model="text" rows="1" :name="field.key"
         :required="field.required" :aria-describedby="hintId" />
       <input v-else v-model="value" :type="field.type === 'datetime' ? 'datetime-local' : field.type" :name="field.key"
         :required="field.required" :aria-describedby="hintId" />

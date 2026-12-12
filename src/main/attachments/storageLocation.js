@@ -22,7 +22,7 @@ export function prepareDatabase(selected, allowMissing = false) {
     const saved = listAttachments(db);
     if (saved.length) {
       const local = folderOf({ ...previous, parent: null }, selected.filePath);
-      const source = findStore(previous, [local, folderOf(previous)]);
+      const source = findStore(previous, [local, folderOf(previous)], saved, { checkOnCopy: !allowMissing });
       if (!source) {
         if (allowMissing) { db.exec('COMMIT'); return; } // Settings can reconnect a copied attachment folder.
         throw new CatalogError('Папка вложений недоступна. Выберите папку с копией файлов в настройках.');
@@ -69,18 +69,21 @@ export async function changeFolder(database, path, drafts, draftsUnchanged) {
   const saved = listAttachments(db);
   const sameOwner = sameFile(state.databasePath, database.filePath);
   const sameLocation = parent === state.parent || sameFile(parent, state.parent) || sameFile(selectedStore, folderOf(state));
-  if (sameOwner && sameLocation && (!saved.length || findStore(state, [folderOf(state)]))) return null;
+  const unchanged = sameOwner && sameLocation;
+  if (unchanged && !saved.length) return null;
   if (parent && (!lstatSync(parent).isDirectory() || insideManagedFolder(parent))) {
     throw new CatalogError('Выберите обычную папку вне служебного каталога вложений.');
   }
   if (drafts.some(file => file.state.id !== state.id)) throw new CatalogError('Папка вложений уже изменилась. Закройте форму и повторите выбор.');
   const next = newState(database.filePath, parent);
   let source;
-  if (saved.length || drafts.length) {
+  if (saved.length) {
     const newBase = dirname(folderOf(next));
-    source = findStore(state, [folderOf(state), join(newBase, basename(folderOf(state))), selectedStore,
-      folderOf({ ...state, parent: null }, database.filePath)]);
+    const backup = selectedStore ?? join(newBase, basename(folderOf(state)));
+    const local = folderOf({ ...state, parent: null }, database.filePath);
+    source = findStore(state, [backup, local, folderOf(state)], saved, { checkOnCopy: !unchanged });
     if (!source) throw new CatalogError('Исходная папка вложений недоступна. Выберите папку с копией файлов этой базы.');
+    if (unchanged && sameFile(source, folderOf(state))) return null;
   }
   // Keep the Electron main process available during large copies. A short write transaction checks
   // that all referenced blobs and drafts are still present before publishing the new location.
