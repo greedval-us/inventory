@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { performDrop } from './dragSections.mjs';
-import { checkSidebarWidth } from './sidebarWidth.mjs';
+import { checkSidebarWidth, showWideSidebar } from './sidebarWidth.mjs';
 
 const sections = {
   main: 'Основной кабель', spare: 'Запасные блоки', network: 'Сетевой кабель',
@@ -27,8 +27,7 @@ async function seed(sectionNames, collectionNames, code) {
 }
 
 export async function checkSidebarNavigation(window, evaluate, waitFor, phase) {
-  window.setContentSize(1100, 760);
-  await waitFor('innerWidth > 1000');
+  await showWideSidebar(window, waitFor);
   const node = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
   async function click(selector) {
     await waitFor(node(selector) + '?.getClientRects().length');

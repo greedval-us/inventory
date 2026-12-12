@@ -5,11 +5,21 @@ const sidebar = 'document.querySelector("aside").getBoundingClientRect()';
 const workspace = 'document.querySelector("main").getBoundingClientRect()';
 const savedWidth = 272;
 
+export async function showWideSidebar(window, waitFor) {
+  // Fit the runner's desktop and wait for Chromium to apply the resize before measuring the handle.
+  window.setContentSize(1000, 680);
+  await waitFor(`Math.abs(innerWidth - 1000) <= 1 && Math.abs(innerHeight - 680) <= 1 && ${handle}?.getClientRects().length`);
+}
+
 export async function checkSidebarWidth(window, evaluate, waitFor, phase) {
-  const expectWidth = width => waitFor(
-    `Math.abs(${sidebar}.width - ${width}) <= 1 && Math.abs(${workspace}.left - ${width}) <= 1`
-  );
-  await waitFor(handle + '?.getClientRects().length');
+  async function expectWidth(width) {
+    try {
+      await waitFor(`Math.abs(${sidebar}.width - ${width}) <= 1 && Math.abs(${workspace}.left - ${width}) <= 1`);
+    } catch (cause) {
+      const actual = await evaluate(`({ sidebar: ${sidebar}.width, workspace: ${workspace}.left, viewport: innerWidth })`);
+      throw new Error('Expected sidebar width ' + width + 'px, measured ' + JSON.stringify(actual), { cause });
+    }
+  }
   const columns = `Array.from(document.querySelectorAll('main .custom-columns th[data-kind]'),
     cell => Math.round(cell.getBoundingClientRect().width))`;
   if (phase === 'sidebarOrderRestart') {
@@ -17,8 +27,7 @@ export async function checkSidebarWidth(window, evaluate, waitFor, phase) {
     await waitFor(columns + '.length === 2');
     window.setContentSize(640, 480);
     await waitFor(`innerWidth <= 760 && !${handle}?.getClientRects().length && ${sidebar}.width === innerWidth`);
-    window.setContentSize(1100, 760);
-    await waitFor('innerWidth > 1000 && ' + handle + '?.getClientRects().length');
+    await showWideSidebar(window, waitFor);
     await expectWidth(savedWidth);
     return;
   }
@@ -39,9 +48,13 @@ export async function checkSidebarWidth(window, evaluate, waitFor, phase) {
       const y = Math.round(bounds.top + bounds.height / 2);
       const targetX = x + width - start;
       const mouse = (type, x, buttons) => input.sendCommand('Input.dispatchMouseEvent', {
-        type, x, y, buttons, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1,
+        type, x, y, buttons, button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
+        clickCount: type === 'mouseMoved' ? 0 : 1,
       });
+      await waitFor(`${handle}.contains(document.elementFromPoint(${x}, ${y}))`);
+      await mouse('mouseMoved', x, 0);
       await mouse('mousePressed', x, 1);
+      await waitFor(`document.activeElement === ${handle} && document.querySelector("main").style.width !== ""`);
       const middle = Math.round((start + width) / 2);
       await mouse('mouseMoved', x + middle - start, 1);
       await expectWidth(middle);
