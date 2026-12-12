@@ -8,7 +8,21 @@ const savedWidth = 272;
 export async function showWideSidebar(window, waitFor) {
   // Fit the runner's desktop and wait for Chromium to apply the resize before measuring the handle.
   window.setContentSize(1000, 680);
-  await waitFor(`Math.abs(innerWidth - 1000) <= 1 && Math.abs(innerHeight - 680) <= 1 && ${handle}?.getClientRects().length`);
+  const [width, height] = window.getContentSize();
+  await waitFor(`Math.abs(innerWidth - ${width}) <= 1 && Math.abs(innerHeight - ${height}) <= 1 && ${handle}?.getClientRects().length`);
+}
+
+// Each test section has a single field. Compare by table ID so reordering the sidebar is harmless.
+const columns = `Object.fromEntries(Array.from(document.querySelectorAll('main .custom-columns'),
+  table => [table.id.slice('record-grid-'.length), Math.round(table.querySelector('th[data-kind]').getBoundingClientRect().width)]))`;
+
+async function expectSavedColumns(evaluate, waitFor) {
+  const stored = await evaluate('window.inventory.listColumnWidths()');
+  const expected = Object.fromEntries(Object.entries(stored).map(([id, fields]) => [id, fields.f_1]));
+  assert.equal(Object.keys(expected).length, 2);
+  // A custom-columns class can be present before the first fixed-layout frame has been painted.
+  await waitFor(`JSON.stringify(${columns}) === ${JSON.stringify(JSON.stringify(expected))}`);
+  return expected;
 }
 
 export async function checkSidebarWidth(window, evaluate, waitFor, phase) {
@@ -20,25 +34,25 @@ export async function checkSidebarWidth(window, evaluate, waitFor, phase) {
       throw new Error('Expected sidebar width ' + width + 'px, measured ' + JSON.stringify(actual), { cause });
     }
   }
-  const columns = `Array.from(document.querySelectorAll('main .custom-columns th[data-kind]'),
-    cell => Math.round(cell.getBoundingClientRect().width))`;
   if (phase === 'sidebarOrderRestart') {
     await expectWidth(savedWidth);
-    await waitFor(columns + '.length === 2');
+    await expectSavedColumns(evaluate, waitFor);
     window.setContentSize(640, 480);
-    await waitFor(`innerWidth <= 760 && !${handle}?.getClientRects().length && ${sidebar}.width === innerWidth`);
+    // innerWidth is an integer, while both boxes can have fractional widths at 125% scale.
+    await waitFor(`innerWidth <= 760 && !${handle}?.getClientRects().length &&
+      ${sidebar}.width === document.documentElement.getBoundingClientRect().width`);
     await showWideSidebar(window, waitFor);
     await expectWidth(savedWidth);
     return;
   }
 
-  await evaluate(`Array.from(document.querySelectorAll('main .column-resize')).slice(0, 2)
-    .forEach(handle => handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })))`);
-  await waitFor(columns + '.length === 2');
-  const savedColumns = await evaluate(columns);
   const input = window.webContents.debugger;
   input.attach('1.3');
   try {
+    await evaluate('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(resolve)))');
+    await evaluate(`Array.from(document.querySelectorAll('main .column-resize')).slice(0, 2)
+      .forEach(handle => handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })))`);
+    const savedColumns = await expectSavedColumns(evaluate, waitFor);
     async function dragTo(width, cancel = false) {
       const grid = 'document.querySelector("main .grid-scroll").clientWidth';
       const gridWidth = await evaluate(grid);
