@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/greedval-us/inventory/releases"><strong>Скачать для Windows</strong></a> ·
+  <a href="#разработка"><strong>Запуск из исходников</strong></a> ·
   <a href="docs/guide.md">Руководство</a> ·
-  <a href="#разработка">Запуск из исходников</a> ·
+  <a href="#установка">Сборка для Windows</a> ·
   <a href="https://github.com/greedval-us/inventory/issues/new/choose">Сообщить об ошибке</a>
 </p>
 
@@ -31,7 +31,14 @@
 
 ## Установка
 
-Откройте [релизы](https://github.com/greedval-us/inventory/releases), разверните **Assets** у нужной версии и выберите файл для своей системы. В обе сборки уже входят Node.js и SQLite.
+Готовые установщики пока не опубликованы. Чтобы попробовать Inventory, [запустите приложение из исходников](#разработка).
+
+Для установки на другой компьютер выполните `npm ci` в корне проекта на Windows и соберите нужную версию.
+
+- **Windows 10/11 x64** — `npm run build:win -- --publish never`.
+- **Windows 7 SP1, 8 и 8.1 x86** — `npm run build:win7 -- --publish never`.
+
+Установщик и переносимая версия появятся в `release/` для x64 или в `release/legacy/` для x86. На целевом компьютере отдельно устанавливать Node.js и SQLite не нужно.
 
 | Система | Установщик | Запуск без установки |
 | --- | --- | --- |
@@ -68,9 +75,11 @@
 
 ## Разработка
 
-Для разработки используются Electron, Vue 3 и Pinia. Основная сборка обращается к SQLite через `node:sqlite`, а сборка для Windows 7/8 — через 32-разрядный `better-sqlite3`. Чтобы запустить проект из исходников, установите Node.js 24 и выполните команды из корня репозитория.
+Для разработки используются Electron, Vue 3 и Pinia. Основная сборка обращается к SQLite через `node:sqlite`, а сборка для Windows 7/8 — через 32-разрядный `better-sqlite3`. Для первого запуска установите Git и Node.js 24, затем выполните команды в PowerShell.
 
 ```powershell
+git clone https://github.com/greedval-us/inventory.git
+cd inventory
 npm ci
 npm run dev
 ```
