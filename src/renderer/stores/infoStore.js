@@ -3,7 +3,7 @@ import { ref, shallowRef } from 'vue';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 
 export const useInfoStore = defineStore('info', () => {
-  /** @type {import('vue').ShallowRef<{ name: string, version: string, databasePath: string | null } | null>} */
+  /** @type {import('vue').ShallowRef<import('../../shared/inventoryApi').AppInfo | null>} */
   const info = shallowRef(null);
   const loading = ref(false);
   const error = ref('');

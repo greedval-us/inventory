@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "noUnusedLocals": true
   },
-  "include": ["src/renderer/**/*.ts", "src/renderer/**/*.vue"]
+  "include": ["src/renderer/**/*.ts", "src/renderer/**/*.vue", "tests/types/**/*.ts"]
 }
