@@ -3,10 +3,7 @@ import { lstatSync } from 'node:fs';
 import { basename } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { acceptsAttachment } from '../../shared/attachmentKinds.js';
-import { createCatalog } from '../catalog/createCatalog.js';
-import { listAttachments, tableAttachments } from '../catalog/attachments.js';
-import { prepareTableCopy } from '../catalog/tables.js';
-import { positiveId } from '../catalog/schema.js';
+import { publicFile } from './attachmentDrafts.js';
 import { absolutePath, sameFile } from '../database/databaseFiles.js';
 import { requireId } from './fileNames.js';
 import { checkedBlob, folderOf, objectPath, openFolder, readState, recoverDrafts } from './storageFiles.js';
@@ -20,21 +17,20 @@ function report(error, message) {
   return new CatalogError(message);
 }
 
-function publicFile({ id, name, size }) { return { id, name, size }; }
-
 export class AttachmentStorage {
   #database;
   #profile;
-  #pending = new Map();
+  #drafts;
   #scanned = null;
   #active = 0;
   #moving = false;
   #closed = false;
 
-  constructor(database, profile) {
+  constructor(database, profile, catalog, drafts) {
     this.#database = database;
     this.#profile = profile;
-    this.catalog = createCatalog(database, { resolveStaged: (id, owner) => this.#resolve(id, owner) });
+    this.catalog = catalog;
+    this.#drafts = drafts;
   }
 
   assertIdle() {
@@ -43,12 +39,12 @@ export class AttachmentStorage {
 
   #folder(state, create = false) {
     const folder = folderOf(state);
-    if (create && !lstatSync(folder, { throwIfNoEntry: false }) && listAttachments(this.#database.open()).length) {
+    if (create && !lstatSync(folder, { throwIfNoEntry: false }) && this.catalog.listAttachments().length) {
       throw new CatalogError('Папка с вложениями недоступна. Подключите диск или восстановите папку из копии.');
     }
     openFolder(state, create);
     if (this.#scanned !== folder) {
-      recoverDrafts(folder, () => new Set(listAttachments(this.#database.open()).map(file => file.id)));
+      recoverDrafts(folder, () => new Set(this.catalog.listAttachments().map(file => file.id)));
       this.#scanned = folder;
     }
     return folder;
@@ -66,8 +62,8 @@ export class AttachmentStorage {
     this.assertIdle();
     this.#moving = true;
     try {
-      const drafts = [...this.#pending.values()];
-      const unchanged = () => !this.#closed && drafts.length === this.#pending.size && drafts.every(file => this.#pending.get(file.id) === file);
+      const drafts = this.#drafts.all();
+      const unchanged = () => !this.#closed && this.#drafts.unchanged(drafts);
       const next = await changeFolder(this.#database, path, drafts, unchanged);
       if (next) {
         for (const draft of drafts) {
@@ -81,22 +77,8 @@ export class AttachmentStorage {
     finally { this.#moving = false; }
   }
 
-  copyTableWithRecords(input) {
-    return this.#copyWithAttachments(db => {
-      const { source } = prepareTableCopy(db, input);
-      return tableAttachments(db, source.id);
-    }, getCopies => this.catalog.copyTableStructure(input, getCopies), 'Не удалось скопировать раздел.');
-  }
-
-  copyRecord(input) {
-    return this.#copyWithAttachments(
-      db => tableAttachments(db, positiveId(input?.tableId), positiveId(input?.id)),
-      getCopies => this.catalog.copyRecord(input, getCopies), 'Не удалось скопировать запись.');
-  }
-
-  async #copyWithAttachments(getFiles, commit, errorMessage) {
+  async copyFiles(files, commit, errorMessage) {
     if (this.#moving) throw new CatalogError('Дождитесь переноса вложений.');
-    const files = getFiles(this.#database.open());
     if (!files.length) return commit();
     const copies = new Map();
     let state;
@@ -126,14 +108,6 @@ export class AttachmentStorage {
     }
   }
 
-  #resolve(id, { tableId, fieldKey, recordId }) {
-    const item = this.#pending.get(id);
-    if (!item || item.tableId !== tableId || item.fieldKey !== fieldKey || item.recordId !== (recordId ?? null)
-      || item.state.id !== readState(this.#database)?.id) return null;
-    checkedBlob(openFolder(item.state), item);
-    return publicFile(item);
-  }
-
   async stage({ tableId, fieldKey, recordId = null }, paths) {
     if (this.#moving) throw new CatalogError('Дождитесь переноса вложений.');
     const selected = [];
@@ -157,7 +131,7 @@ export class AttachmentStorage {
         item.size = lstatSync(objectPath(folder, id)).size;
       }
       if (this.#closed) throw new CatalogError('Окно программы уже закрыто.');
-      for (const file of selected) this.#pending.set(file.id, file);
+      this.#drafts.add(selected);
       return selected.map(publicFile);
     } catch (error) {
       for (const item of selected) removeDraft(item.state, item.id, true);
@@ -165,24 +139,16 @@ export class AttachmentStorage {
     } finally { this.#active--; }
   }
 
-  discard(ids) {
-    if (!Array.isArray(ids)) throw new CatalogError('Укажите выбранные вложения.');
-    for (const id of ids) {
-      const item = this.#pending.get(requireId(id));
-      if (!item) continue;
-      this.#pending.delete(id);
-      removeDraft(item.state, id, true);
-    }
-  }
+  discard(ids) { this.#drafts.discard(ids); }
 
   describe(id) {
-    const file = this.#pending.get(requireId(id)) ?? this.catalog.getAttachment(id);
+    const file = this.#drafts.get(requireId(id)) ?? this.catalog.getAttachment(id);
     if (!file) throw new CatalogError('Вложение не найдено.');
     return publicFile(file);
   }
 
   #filePath(file) {
-    const state = this.#pending.get(file.id)?.state ?? activeStorage(this.#database);
+    const state = this.#drafts.get(file.id)?.state ?? activeStorage(this.#database);
     return checkedBlob(this.#folder(state), file);
   }
 
@@ -203,20 +169,8 @@ export class AttachmentStorage {
     finally { this.#active--; }
   }
 
-  saved(record) {
-    for (const value of Object.values(record.values)) {
-      if (!Array.isArray(value)) continue;
-      for (const file of value) {
-        const item = this.#pending.get(file.id);
-        if (!item) continue;
-        this.#pending.delete(item.id);
-        removeDraft(item.state, item.id, false);
-      }
-    }
-  }
-
   sweep() { sweepRemovedAttachments(this.catalog, this.#database.filePath); }
 
-  reset() { this.discard([...this.#pending.keys()]); this.#scanned = null; }
+  reset() { this.#drafts.clear(); this.#scanned = null; }
   close() { this.#closed = true; this.reset(); }
 }

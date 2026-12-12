@@ -1,13 +1,17 @@
 import { DatabaseLocation } from './database/DatabaseLocation.js';
 import { AttachmentStorage } from './attachments/AttachmentStorage.js';
+import { createAttachmentDrafts } from './attachments/attachmentDrafts.js';
+import { createCatalog } from './catalog/createCatalog.js';
+import { createCopyOperations } from './catalog/copyOperations.js';
 import { prepareDatabase } from './attachments/storageLocation.js';
 import { SettingsRepository } from './repositories/SettingsRepository.js';
 import { SettingsService } from './services/SettingsService.js';
 
 export function createApplicationServices({ userData, name, version }) {
   const database = new DatabaseLocation(userData);
-  const attachments = new AttachmentStorage(database, userData);
-  const catalog = attachments.catalog;
+  const drafts = createAttachmentDrafts(database);
+  const catalog = createCatalog(database, { resolveStaged: drafts.resolve });
+  const attachments = new AttachmentStorage(database, userData, catalog, drafts);
   let databaseRevision = 0;
   const info = () => ({ name, version, databasePath: database.filePath });
   function selectDatabase(method, path) {
@@ -37,11 +41,10 @@ export function createApplicationServices({ userData, name, version }) {
     attachments,
     catalog: {
       ...catalog,
-      copyTableStructure: input => input?.includeRecords === true ? attachments.copyTableWithRecords(input) : catalog.copyTableStructure(input),
-      copyRecord: input => attachments.copyRecord(input),
+      ...createCopyOperations(database, catalog, attachments),
       saveRecord: withCleanup(input => {
         const record = catalog.saveRecord(input);
-        attachments.saved(record);
+        drafts.saved(record);
         return record;
       }),
       deleteRecord: withCleanup(catalog.deleteRecord),
