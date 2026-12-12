@@ -11,7 +11,7 @@ await build({
   format: 'cjs',
   platform: 'node',
   target: 'node16.17',
-  external: ['electron', 'exceljs'],
+  external: ['electron', 'exceljs', 'jszip', 'saxes'],
   alias: { 'node:sqlite': './src/main/database/legacySqlite.cjs' },
   logLevel: 'info',
 });

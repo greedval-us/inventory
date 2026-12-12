@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { writeWorkbook } from '../../src/main/export/workbook.js';
 import { readImportBook } from '../../src/main/import/readImportBook.js';
 import { CatalogError } from '../../src/shared/catalogError.js';
@@ -21,6 +22,23 @@ async function bookFor(t, fill) {
   const book = new ExcelJS.Workbook();
   fill(book.addWorksheet('Данные'), book);
   await book.xlsx.writeFile(path);
+  return readImportBook(path);
+}
+
+// ExcelJS cannot emit ISO date cells or numeric literals beyond JS precision.
+async function rawBookFor(t, rows) {
+  const path = await pathFor(t);
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet('Данные').getCell('A1').numFmt = 'yyyy-mm-dd';
+  book.addWorksheet('Другой').addRow([42]);
+  const archive = await JSZip.loadAsync(await book.xlsx.writeBuffer());
+  // Worksheet ids and file numbers in an external workbook can differ.
+  const xml = await archive.file('xl/workbook.xml').async('string');
+  archive.file('xl/workbook.xml', xml.replace('sheetId="1"', 'sheetId="7"'));
+  archive.file('xl/worksheets/sheet1.xml', `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+    <sheetData>${rows.map((row, i) => `<row r="${i + 1}">${row}</row>`).join('')}</sheetData>
+  </worksheet>`);
+  await writeFile(path, await archive.generateAsync({ type: 'nodebuffer' }));
   return readImportBook(path);
 }
 
@@ -104,6 +122,55 @@ test('импорт сообщает адреса ячеек с потерей т
   assert.deepEqual(numbers.preview, [['12.5']]);
   const codes = book.inspect('Данные', false, [field('номер', 'text')]);
   assert.deepEqual(codes.rows.map(row => row.номер), values);
+});
+
+test('числа и результаты формул из XML проверяются до округления, в текст попадают исходные цифры', async t => {
+  const book = await rawBookFor(t, [
+    '<c r="A1"><v>9007199254740993</v></c>',
+    '<c r="A2" t="n"><v>0.123456789012345678</v></c>',
+    '<c r="A3"><f>10^-500</f><v>1e-500</v></c>',
+    '<c r="A4" t="n"><f>10^18+100</f><v>1000000000000000100</v></c>',
+    '<c r="A5"><v>1.2500E+1</v></c>',
+    '<c r="A6"><f>2+3</f><v>5</v></c>',
+    '<c r="A7"><v>1234567890123456</v></c>',
+  ]);
+  const numbers = book.inspect('Данные', false, [field('код', 'number')]);
+  assert.deepEqual(numbers.issues.map(issue => issue.cell), ['A1', 'A2', 'A3', 'A4']);
+  for (const issue of numbers.issues) assert.match(issue.message, /точности/);
+  assert.deepEqual(numbers.preview, [['12.5'], ['5'], ['1234567890123456']]);
+  assert.deepEqual(numbers.rows, []);
+  const text = book.inspect('Данные', false, [field('код', 'text')]);
+  assert.deepEqual(text.rows.map(row => row.код), [
+    '9007199254740993', '0.123456789012345678', '1e-500', '1000000000000000100', '12.5', '5', '1234567890123456',
+  ]);
+  assert.deepEqual(book.inspect('Другой', false, [field('код', 'number')]).rows, [{ код: 42 }]);
+});
+
+test('импорт понимает ISO-даты t="d" независимо от формата и отличает их от серийных номеров Excel', async t => {
+  const book = await rawBookFor(t, [
+    '<c r="A1" t="d" s="1"><v>2026-11-30</v></c><c r="B1" t="d"><v>2026-11-30T14:25:00Z</v></c>',
+    '<c r="A2" t="d"><v>1900-02-28</v></c><c r="B2" t="d"><f>A2</f><v>1900-02-28T00:00:00</v></c>',
+    '<c r="A3" s="1"><v>1</v></c><c r="B3" s="1"><f>A3+0.5</f><v>1.5</v></c>',
+  ]);
+  const report = book.inspect('Данные', false, [field('день', 'date'), field('время', 'datetime')]);
+  assert.deepEqual(report.issues, []);
+  assert.deepEqual(report.rows, [
+    { день: '2026-11-30', время: '2026-11-30T14:25' },
+    { день: '1900-02-28', время: '1900-02-28T00:00' },
+    { день: '1900-01-01', время: '1900-01-01T12:00' },
+  ]);
+});
+
+test('недопустимые даты t="d" и неподдерживаемая точность дают ошибку в исходной ячейке', async t => {
+  const book = await rawBookFor(t, [
+    '<c r="A1" t="d"><v>2026-02-29</v></c>',
+    '<c r="A2" t="d" s="1"><v>2026-11-30T14:25:01</v></c>',
+    '<c r="A3" t="d"><v>2026-11-30T14:25:00.0001</v></c>',
+    '<c r="A4" t="d"><v>2026-11-30T14:25:00+03:00</v></c>',
+  ]);
+  const report = book.inspect('Данные', false, [field('время', 'datetime')]);
+  assert.deepEqual(report.issues.map(issue => issue.cell), ['A1', 'A2', 'A3', 'A4']);
+  assert.deepEqual(report.rows, []);
 });
 
 test('вариант списка для числового кода соответствует видимым ведущим нулям Excel', async t => {

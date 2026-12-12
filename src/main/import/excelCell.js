@@ -11,9 +11,12 @@ const examples = {
 };
 
 // Use the cached result directly. ExcelJS cell.value omits a formula result of 0 or false.
-export function excelValue(cell) {
+export function excelValue(cell, originals) {
   if (!cell) return null;
   if (cell.type === ExcelJS.ValueType.Merge) return null; // only the top-left cell owns a value
+  const original = originals?.get(cell);
+  if (original instanceof CatalogError) throw original;
+  if (original !== undefined) return original;
   if (cell.type === ExcelJS.ValueType.Formula) {
     if (cell.result == null) throw new CatalogError('У формулы нет сохранённого результата. Пересчитайте и сохраните книгу в Excel.');
     return cell.result;
@@ -28,11 +31,11 @@ export function isEmpty(value) {
   return value == null || (typeof value === 'string' && !value.trim());
 }
 
-function calendarInput(field, date, date1904) {
+function calendarInput(field, date, serial1900) {
   const time = date.getTime();
   if (!Number.isFinite(time)) throw new CatalogError('Некорректная дата Excel.');
   // ExcelJS uses a continuous calendar. Excel's 1900 system inserts a fictitious leap day at serial 60.
-  if (!date1904 && time < Date.UTC(1900, 2, 1)) {
+  if (serial1900 && time < Date.UTC(1900, 2, 1)) {
     if (time >= Date.UTC(1900, 1, 28)) throw new CatalogError('29 февраля 1900 года не существует. Исправьте дату в книге.');
     date = new Date(time + 86_400_000);
   }
@@ -57,14 +60,15 @@ function calendarInput(field, date, date1904) {
   }
 }
 
-export function importCell(field, value, cell, date1904) {
+export function importCell(field, value, cell, date1904, originals) {
   if (value?.error) throw new CatalogError(`В ячейке ошибка Excel ${value.error}. Исправьте значение в книге.`);
   if (field.type === 'files') {
     if (!isEmpty(value)) throw new CatalogError('Оставьте ячейку пустой и прикрепите файлы в карточке записи.');
     if (field.required) throw new CatalogError('Для обязательного файлового поля нужны вложения. Добавьте запись вручную.');
     return [];
   }
-  if (value instanceof Date) value = calendarInput(field, value, date1904);
+  // Literal ISO dates never use Excel's 1900 serial date correction.
+  if (value instanceof Date) value = calendarInput(field, value, !date1904 && !originals?.has(cell));
   // Identifiers and list options can both use the displayed leading zeros of an Excel code.
   if ((field.type === 'text' || field.type === 'select') && Number.isSafeInteger(value) && value >= 0 && /^0+$/.test(cell?.numFmt)) {
     value = String(value).padStart(cell.numFmt.length, '0');
