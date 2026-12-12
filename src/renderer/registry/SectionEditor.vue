@@ -15,9 +15,8 @@ const initialCollection = props.table.collectionId ?? null;
 const name = ref(initialName);
 const description = ref(initialDescription);
 const collectionId = ref(initialCollection);
-const originalFields = props.table.fields.map(field => ({
-  ...field, ...(field.options ? { options: [...field.options] } : {}),
-}));
+const originalFields = props.table.fields.map(field =>
+  field.type === 'select' ? { ...field, options: [...field.options] } : { ...field });
 const fields = ref(originalFields.map((field, index) => fieldDraft(index + 1, field)));
 const changedFields = computed(() => fields.value.length !== originalFields.length || fields.value.some((field, index) =>
   !matchesStoredField(field, originalFields[index])));

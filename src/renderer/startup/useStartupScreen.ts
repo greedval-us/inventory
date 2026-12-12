@@ -1,9 +1,13 @@
 import { nextTick, onScopeDispose, shallowRef, watch } from 'vue';
 import type { Router } from 'vue-router';
 
+interface PreferenceStore {
+  load(): Promise<void> | undefined;
+}
+
 interface StartupDependencies {
-  theme: { load(): unknown };
-  appearance: { load(): unknown };
+  theme: PreferenceStore;
+  appearance: PreferenceStore;
   registry: { loading: boolean };
   router: Pick<Router, 'currentRoute' | 'isReady'>;
 }

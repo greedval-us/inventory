@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Archive } from 'lucide-vue-next';
 import DesignEmblem from '../appearance/DesignEmblem.vue';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
+import { useAppearanceStore } from '../stores/appearanceStore';
 import InfoState from '../components/InfoState.vue';
 const appearance = useAppearanceStore();
 </script>

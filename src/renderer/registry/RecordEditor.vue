@@ -53,7 +53,7 @@ function confirmTable() {
               <AttachmentField v-if="field.type === 'files'" :field="field" :files="files(field.key)"
                 @pick="pick(field.key)" @remove="remove(field.key, $event)" @download="download(field.key, $event)"
                 @preview="preview = { fieldKey: field.key, id: $event }" />
-              <RecordField v-else v-model="values[field.key]" :field="field" />
+              <RecordField v-else :model-value="values[field.key] ?? null" :field="field" @update:model-value="values[field.key] = $event" />
             </template>
           </div>
         </fieldset>

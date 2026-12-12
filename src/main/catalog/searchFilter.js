@@ -2,8 +2,14 @@ import { CatalogError } from '../../shared/catalogError.js';
 import { normalizeLabel } from '../../shared/catalogFields.js';
 import { positiveId } from './schema.js';
 
+/**
+ * @param {import('../../shared/inventoryApi').Filter & {tableId?: number | null}} input
+ * @returns {{sql: string, params: (number | string)[]}}
+ */
 export function matchingRecords(input) {
+  /** @type {string[]} */
   const conditions = [];
+  /** @type {(number | string)[]} */
   const params = [];
   if (input.tableId != null) {
     conditions.push('table_id = ?');
@@ -19,6 +25,7 @@ export function matchingRecords(input) {
   }
   const fieldKey = normalizeLabel(field ?? '');
   const needle = normalizeLabel(query ?? '');
+  /** @type {string[]} */
   const terms = [];
   if (fieldKey) {
     terms.push('cell.key = ?');

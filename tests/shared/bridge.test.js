@@ -71,3 +71,12 @@ test('bridge предоставляет только операции прило
   assert.deepEqual(await bridge.copyRecord(identity), [CHANNELS.COPY_RECORD, identity]);
   assert.deepEqual(await bridge.deleteRecord(identity), [CHANNELS.DELETE_RECORD, identity]);
 });
+
+test('методы каталога передают только объявленные аргументы', async () => {
+  const bridge = createBridge(async (...args) => args);
+  const record = { tableId: 2, id: 7 };
+  assert.deepEqual(await bridge.listTables('unused'), [CHANNELS.LIST_TABLES]);
+  assert.deepEqual(await bridge.copyRecord(record, 'unused'), [CHANNELS.COPY_RECORD, record]);
+  assert.deepEqual(await bridge.searchRecords(), [CHANNELS.SEARCH_RECORDS, {}]);
+  assert.deepEqual(await bridge.searchRecordGroups(), [CHANNELS.SEARCH_RECORD_GROUPS, {}]);
+});

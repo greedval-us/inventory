@@ -24,8 +24,9 @@ const sectionsByCollection = computed(() => {
   for (const section of registry.sidebarTables) {
     if (searchTerm.value && !normalizeLabel(section.name).includes(searchTerm.value)) continue;
     const id = section.collectionId ?? null;
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id)!.push(section);
+    const group = groups.get(id);
+    if (group) group.push(section);
+    else groups.set(id, [section]);
   }
   return groups;
 });

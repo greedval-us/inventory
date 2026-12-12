@@ -14,7 +14,9 @@ export function fittingPageSize(pages, available, maxSize) {
       // An empty section still has a placeholder row.
       const count = Math.max(1, Math.min(total - offset, size));
       // Only extrapolate when growing into records that haven't been loaded yet.
-      required += count <= heights.length ? heights[count - 1] : heights[heights.length - 1] * count / heights.length;
+      const height = heights[Math.min(count, heights.length) - 1];
+      if (height === undefined) return 0;
+      required += count <= heights.length ? height : height * count / heights.length;
       if (offset > 0 || total > size) required += pagerHeight;
     }
     if (required <= available) return size;

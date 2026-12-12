@@ -42,6 +42,7 @@ export const CHANNELS = Object.freeze({
 });
 
 // Preload and main share the same explicit list of public catalog operations.
+/** @satisfies {import('./inventoryApi').CatalogChannels} */
 export const CATALOG_CHANNELS = Object.freeze({
   listTables: CHANNELS.LIST_TABLES,
   listTableSorts: CHANNELS.LIST_TABLE_SORTS,

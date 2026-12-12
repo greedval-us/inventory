@@ -2,6 +2,11 @@ import { CatalogError } from '../../shared/catalogError.js';
 import { formatCellValue, normalizeLabel } from '../../shared/catalogFields.js';
 import { normalizeHexColor } from '../../shared/colors.js';
 
+/** @import { Cell, FieldDefinition, TableField, Values } from '../../shared/catalogTypes' */
+/** @typedef {{ optionIndex?: ReadonlyMap<string, string> }} OptionLookup */
+/** @typedef {TableField & OptionLookup} ImportField */
+
+/** @param {unknown} value */
 function parseDate(value) {
   if (value instanceof Date && Number.isFinite(value.getTime())) {
     value = value.toISOString().slice(0, 10);
@@ -14,6 +19,7 @@ function parseDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().startsWith(iso) ? iso : null;
 }
 
+/** @param {unknown} value */
 function parseDateTime(value) {
   if (typeof value !== 'string') return null;
   const match = /^(.+)[T ]((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value);
@@ -22,6 +28,7 @@ function parseDateTime(value) {
   return day ? day + 'T' + match[2] : null;
 }
 
+/** @param {unknown} value */
 function parseMonth(value) {
   if (typeof value !== 'string') return null;
   const iso = value.replace(/^(\d{2})\.(\d{4})$/, '$2-$1');
@@ -29,9 +36,10 @@ function parseMonth(value) {
 }
 
 // Compare significant digits and powers of ten, ignoring commas, padding and exponent notation.
+/** @param {number | string | bigint} value */
 function decimalIdentity(value) {
-  const [mantissa, exponent = '0'] = String(value).toLowerCase().replace(',', '.').split('e');
-  const [whole, fraction = ''] = mantissa.replace(/^[+-]/, '').split('.');
+  const [mantissa = '', exponent = '0'] = String(value).toLowerCase().replace(',', '.').split('e');
+  const [whole = '', fraction = ''] = mantissa.replace(/^[+-]/, '').split('.');
   const digits = (whole + fraction).replace(/^0+/, '');
   if (!digits) return '0';
   const significant = digits.replace(/0+$/, '');
@@ -39,6 +47,7 @@ function decimalIdentity(value) {
   return (mantissa.startsWith('-') ? '-' : '') + significant + 'e' + power;
 }
 
+/** @param {Pick<FieldDefinition, 'label'>} field @param {unknown} value */
 function parseNumber(field, value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value !== 'string' || !/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(value)) {
@@ -56,15 +65,22 @@ function parseNumber(field, value) {
 }
 
 // Build a separate index for each list in a batch. Keep the persisted field definitions unchanged.
+/** @param {TableField[]} fields @returns {ImportField[]} */
 export function prepareImportFields(fields) {
   return fields.map(field => {
     if (field.type !== 'select') return field;
+    /** @type {Map<string, string>} */
     const optionIndex = new Map();
     for (const option of field.options) optionIndex.set(normalizeLabel(option), option);
     return { ...field, optionIndex };
   });
 }
 
+/**
+ * @param {FieldDefinition & OptionLookup} field
+ * @param {unknown} raw
+ * @returns {string | number | boolean | null}
+ */
 export function cellValue(field, raw) {
   const value = typeof raw === 'string' ? raw.trim() : raw;
   if (value == null || value === '') {
@@ -114,6 +130,7 @@ export function cellValue(field, raw) {
   throw new CatalogError(`Недопустимое значение в столбце «${field.label}».`);
 }
 
+/** @param {TableField} field @param {Cell} value */
 function searchText(field, value) {
   if (value === null) return '';
   if (field.type === 'number') return String(value) + ' ' + String(value).replace('.', ',');
@@ -123,10 +140,12 @@ function searchText(field, value) {
   return normalizeLabel(formatted);
 }
 
+/** @param {TableField[]} fields @param {Values} values */
 export function recordSearch(fields, values) {
+  /** @type {Record<string, string>} */
   const search = Object.create(null);
   for (const field of fields) {
-    search[normalizeLabel(field.label)] = searchText(field, values[field.key]);
+    search[normalizeLabel(field.label)] = searchText(field, values[field.key] ?? null);
   }
   return JSON.stringify(search);
 }

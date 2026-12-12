@@ -1,16 +1,19 @@
 import { defineStore } from 'pinia';
-import { ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
+import type { Appearance } from '../../shared/inventoryApi';
 import { DEFAULT_APPEARANCE, validateAppearance } from '../../shared/settings.js';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 
+const keys = Object.keys(DEFAULT_APPEARANCE) as (keyof Appearance)[];
+
 export const useAppearanceStore = defineStore('appearance', () => {
-  /** @type {import('vue').ShallowRef<ReturnType<typeof validateAppearance>>} */
-  const appearance = shallowRef(DEFAULT_APPEARANCE);
+  const appearance = shallowRef<Appearance>(DEFAULT_APPEARANCE);
+  const customized = computed(() => keys.some(key => appearance.value[key] !== DEFAULT_APPEARANCE[key]));
   const ready = ref(false);
   const saving = ref(false);
   const error = ref('');
-  let saved = DEFAULT_APPEARANCE;
-  let loading;
+  let saved: Appearance = DEFAULT_APPEARANCE;
+  let loading: Promise<void> | undefined;
   let revision = 0;
   let writes = Promise.resolve();
 
@@ -28,10 +31,10 @@ export const useAppearanceStore = defineStore('appearance', () => {
     return loading;
   }
 
-  function setAppearance(patch) {
+  function setAppearance(patch: Partial<Appearance>) {
     if (!ready.value) return;
     const next = validateAppearance({ ...appearance.value, ...patch });
-    if (Object.keys(next).every(key => next[key] === appearance.value[key])) return writes;
+    if (keys.every(key => next[key] === appearance.value[key])) return writes;
 
     const current = ++revision;
     appearance.value = next;
@@ -59,5 +62,5 @@ export const useAppearanceStore = defineStore('appearance', () => {
     return setAppearance(DEFAULT_APPEARANCE);
   }
 
-  return { appearance, ready, saving, error, load, setAppearance, resetAppearance };
+  return { appearance, customized, ready, saving, error, load, setAppearance, resetAppearance };
 });

@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { createCatalog } from '../../src/main/catalog/createCatalog.js';
 import { Database } from '../../src/main/database/Database.js';
@@ -11,6 +14,41 @@ function fixture(t) {
   t.after(() => db.close());
   return { catalog: createCatalog(db), db };
 }
+
+test('потоковая выгрузка сохраняет один снимок разделов и освобождает его после ошибок', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'inventory-export-'));
+  const database = new Database(join(folder, 'inventory.sqlite'));
+  t.after(async () => {
+    database.close();
+    await rm(folder, { recursive: true, force: true });
+  });
+  const catalog = createCatalog(database);
+  const fields = [{ type: 'text', label: 'Метка' }, { type: 'number', label: 'Номер' }];
+  const first = catalog.createTable({ name: 'Первый', fields });
+  const second = catalog.createTable({ name: 'Второй', fields });
+  const empty = catalog.createTable({ name: 'Пустой', fields });
+  const rows = Array.from({ length: 572 }, (_, i) => ({ f_1: 'Метка ' + (572 - i), f_2: i }));
+  for (const table of [first, second]) catalog.importRecords({ tableId: table.id, fields: table.fields, rows });
+  catalog.setTableSort({ tableId: second.id, sort: { key: 'f_1', direction: 'asc' } });
+  const sections = [first, second, empty].map(table => ({ tableId: table.id, fieldKeys: ['f_2'] }));
+  const input = { ...all, query: 'Метка', sections };
+  const expected = catalog.exportSheets(input);
+  await catalog.withExportSheets(input, async sheets => {
+    assert.equal(sheets.length, 2);
+    assert.equal(Array.isArray(sheets[0].rows), false);
+    const top = sheets[0].rows.next().value;
+    await Promise.resolve();
+    catalog.deleteRecord({ tableId: first.id, id: expected[0].rows.at(-1).id });
+    catalog.deleteRecord({ tableId: second.id, id: expected[1].rows.at(-1).id });
+    assert.deepEqual([top, ...sheets[0].rows], expected[0].rows);
+    assert.deepEqual([...sheets[1].rows], expected[1].rows);
+  });
+  await assert.rejects(catalog.withExportSheets(input, sheets => {
+    for (const row of sheets[0].rows) throw new Error('Ошибка записи ' + row.id);
+  }), /Ошибка записи/);
+  assert.equal(database.open().prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy, 0);
+  assert.equal(catalog.exportSheets(input)[0].rows.length, rows.length - 1);
+});
 
 test('экспорт использует схемы, сортировки и фильтры реестра, выдаёт только выбранные поля', t => {
   const { catalog } = fixture(t);

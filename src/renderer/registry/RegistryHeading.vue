@@ -9,7 +9,7 @@ import CollectionEditor from './CollectionEditor.vue';
 import CopySectionDialog from './CopySectionDialog.vue';
 import { ImportExcelDialog, SectionEditor } from './asyncDialogs';
 
-const props = defineProps<{ title: string; table?: TableSchema; collection?: Collection }>();
+const props = defineProps<{ title: string; table: TableSchema | undefined; collection: Collection | undefined }>();
 const emit = defineEmits<{ add: []; changed: []; export: []; imported: [added: number] }>();
 const store = useRegistryStore();
 const router = useRouter();

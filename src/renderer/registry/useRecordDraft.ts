@@ -5,7 +5,7 @@ import { errorMessage, type Attachment, type RegistryRow, type TableSchema, type
 interface EditorProps { tables: TableSchema[]; initialTable: number | null; record: RegistryRow | null }
 
 export function useRecordDraft(props: EditorProps, onSaved: (tableId: number) => Promise<void>) {
-  const selected = ref(props.record?.tableId ?? props.initialTable ?? (props.tables.length === 1 ? props.tables[0].id : null));
+  const selected = ref(props.record?.tableId ?? props.initialTable ?? (props.tables.length === 1 ? props.tables[0]?.id ?? null : null));
   const table = computed(() => props.tables.find(item => item.id === selected.value));
   const recordId = props.record?.id ?? null;
   function emptyValues(): Values {

@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { isRendererPage } from './rendererUrl.js';
 
+/** @param {string} appPath @param {string} rendererUrl */
 export function createMainWindow(appPath, rendererUrl) {
   const window = new BrowserWindow({
     title: 'Inventory',

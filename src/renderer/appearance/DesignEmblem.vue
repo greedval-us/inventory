@@ -1,5 +1,7 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ design: string; size?: number }>(), { size: 48 });
+import type { Appearance } from '../../shared/inventoryApi';
+
+withDefaults(defineProps<{ design: Appearance['designTheme']; size?: number }>(), { size: 48 });
 </script>
 
 <template>

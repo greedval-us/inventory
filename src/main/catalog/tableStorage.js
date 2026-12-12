@@ -5,8 +5,16 @@ import { rowsForUpdate } from './storedRows.js';
 import { CatalogError } from '../../shared/catalogError.js';
 import { updateAttachmentFields } from './attachments.js';
 
+/** @import { DatabaseSync } from 'node:sqlite' */
+/** @import { TableField, TableSchema } from '../../shared/catalogTypes' */
+
 export { physicalName };
 
+/**
+ * @param {DatabaseSync} db
+ * @param {string} name
+ * @param {TableField[]} fields
+ */
 export function createRecordTable(db, name, fields) {
   const columns = ['id INTEGER PRIMARY KEY REFERENCES catalog_records(id) ON DELETE CASCADE'];
   for (const field of fields) {
@@ -15,6 +23,12 @@ export function createRecordTable(db, name, fields) {
   db.exec(`CREATE TABLE ${name} (${columns.join(', ')}) STRICT`);
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {TableSchema} table
+ * @param {TableField[]} fields
+ * @param {ReturnType<typeof import('./schema.js').defineFields>['changedOptions']} changedOptions
+ */
 export function applyFieldChanges(db, table, fields, changedOptions) {
   const physical = physicalName(table.id);
   const existing = new Map(table.fields.map(field => [field.key, field]));
@@ -28,7 +42,7 @@ export function applyFieldChanges(db, table, fields, changedOptions) {
       throw new CatalogError(`Сначала очистите значения поля «${field.label}», чтобы изменить его тип на файлы.`);
     }
   }
-  const converting = retained.some(field => existing.get(field.key).type !== field.type);
+  const converting = retained.some(field => existing.get(field.key)?.type !== field.type);
   if (converting || retained.length < previousColumns.size) {
     const replacement = physical + '_revised';
     createRecordTable(db, replacement, fields);

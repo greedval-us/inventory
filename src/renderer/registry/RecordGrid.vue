@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef, useTemplateRef } from 'vue';
 import { ChevronLeft, ChevronRight, Copy, Images, Paperclip, Pencil, Trash2 } from 'lucide-vue-next';
 import { normalizeHexColor } from '../../shared/colors.js';
-import { contrastingInk } from '../appearance/applyAppearance.js';
+import { contrastingInk } from '../appearance/applyAppearance';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { useRegistryStore } from '../stores/registryStore';
 import { displayCell, errorMessage, type Attachment, type Cell, type RegistryRow, type TableField, type TableSchema } from './catalog';
@@ -16,7 +16,8 @@ const sort = computed(() => store.sorts[props.table.id]);
 const grid = useTemplateRef<HTMLTableElement>('grid');
 const { layout, preview, cancel } = useColumnLayout(grid, () => props.table, () => store.columnWidths[props.table.id]);
 const emit = defineEmits<{ edit: [row: RegistryRow]; copied: []; remove: [row: RegistryRow] }>();
-const photos = shallowRef<{ recordId: number; fieldKey: string; files: Attachment[] }>();
+type PhotoList = [Attachment, ...Attachment[]];
+const photos = shallowRef<{ recordId: number; fieldKey: string; files: PhotoList }>();
 const copying = ref(new Set<number>());
 const copyError = ref('');
 const colorFields = computed(() => props.table.fields.filter(field => field.type === 'color'));
@@ -26,9 +27,10 @@ function rowStyle(row: RegistryRow) {
     const color = normalizeHexColor(row.values[field.key]);
     if (color) return { '--row-surface': color, '--row-ink': contrastingInk(color) };
   }
+  return undefined;
 }
 
-function hasFiles(value: Cell): value is Attachment[] {
+function hasFiles(value: Cell | undefined): value is PhotoList {
   return Array.isArray(value) && value.length > 0;
 }
 
@@ -82,7 +84,7 @@ function resize(key: string, width: number) {
     <table :id="'record-grid-' + table.id" ref="grid" class="record-grid" :class="{ 'custom-columns': layout }"
       :style="layout ? { width: layout.total + 'px' } : undefined" :aria-label="table.name">
       <colgroup v-if="layout">
-        <col v-for="(width, index) in layout.widths" :key="table.fields[index].key" :style="{ width: width + 'px' }" />
+        <col v-for="(width, index) in layout.widths" :key="table.fields[index]?.key" :style="{ width: width + 'px' }" />
         <col :style="{ width: layout.actions + 'px' }" />
       </colgroup>
       <thead><tr>

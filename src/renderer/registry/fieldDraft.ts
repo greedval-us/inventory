@@ -1,14 +1,14 @@
 import { normalizeLabel } from '../../shared/catalogFields.js';
-import type { FieldType, TableField } from './catalog';
+import type { AttachmentKind, FieldDefinition, FieldType, TableField } from './catalog';
 
 export interface OptionDraft { id: number; source: string | null; label: string }
 
 export interface FieldDraft {
   id: number;
-  source?: TableField;
+  source: TableField | undefined;
   label: string;
   type: FieldType;
-  fileKind: string;
+  fileKind: AttachmentKind;
   required: boolean;
   hint: string;
   options: string;
@@ -24,23 +24,23 @@ export function fieldDraft(id: number, source?: TableField): FieldDraft {
   };
 }
 
-export function matchesStoredField(draft: FieldDraft, stored: TableField) {
-  if (draft.source?.key !== stored.key || draft.type !== stored.type || draft.label.trim() !== stored.label ||
+export function matchesStoredField(draft: FieldDraft, stored: TableField | undefined) {
+  if (!stored || draft.source?.key !== stored.key || draft.type !== stored.type || draft.label.trim() !== stored.label ||
       draft.required !== Boolean(stored.required) || draft.hint.trim() !== (stored.hint ?? '')) return false;
   if (draft.type === 'files' && draft.fileKind !== (stored.fileKind ?? 'any')) return false;
-  if (!stored.options) return true;
+  if (stored.type !== 'select') return true;
   return draft.choices.length === stored.options.length && draft.choices.every((choice, index) =>
-    choice.source === stored.options![index] && choice.label.trim() === choice.source);
+    choice.source === stored.options[index] && choice.label.trim() === choice.source);
 }
 
 export function canCollectOptions(source: TableField) {
   return source.type !== 'select' && source.type !== 'files';
 }
 
-export function fieldDefinitions(drafts: FieldDraft[]) {
+export function fieldDefinitions(drafts: FieldDraft[]): FieldDefinition[] {
   if (!drafts.length) throw new Error('Добавьте хотя бы одно поле.');
   const labels = new Set<string>();
-  return drafts.map(field => {
+  return drafts.map((field): FieldDefinition => {
     const label = field.label.trim();
     if (!label) throw new Error('Задайте название каждому полю.');
     const normalized = normalizeLabel(label);
@@ -49,10 +49,10 @@ export function fieldDefinitions(drafts: FieldDraft[]) {
 
     const identity = field.source ? { key: field.source.key } : {};
     const hint = field.hint.trim();
-    const definition = { ...identity, label, type: field.type,
+    const definition = { ...identity, label,
       ...(field.required ? { required: true } : {}), ...(hint ? { hint } : {}) };
-    if (field.type === 'files') return { ...definition, fileKind: field.fileKind };
-    if (field.type !== 'select') return definition;
+    if (field.type === 'files') return { ...definition, type: field.type, fileKind: field.fileKind };
+    if (field.type !== 'select') return { ...definition, type: field.type };
     const editingOptions = field.source?.type === 'select';
     const collectingOptions = field.source && canCollectOptions(field.source);
     const options = editingOptions
@@ -64,6 +64,6 @@ export function fieldDefinitions(drafts: FieldDraft[]) {
     if (new Set(options.map(normalizeLabel)).size !== options.length) {
       throw new Error('Названия вариантов в поле «' + label + '» должны различаться.');
     }
-    return { ...definition, options, ...(editingOptions ? { optionSources: field.choices.map(choice => choice.source) } : {}) };
+    return { ...definition, type: field.type, options, ...(editingOptions ? { optionSources: field.choices.map(choice => choice.source) } : {}) };
   });
 }

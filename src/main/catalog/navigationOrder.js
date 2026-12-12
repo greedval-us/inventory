@@ -1,6 +1,15 @@
 import { CatalogError } from '../../shared/catalogError.js';
 
-// The caller supplies catalog_tables or catalog_collections and holds the write transaction.
+/** @typedef {{ id: number, position: number }} OrderedItem */
+
+/**
+ * The caller holds the write transaction.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {'catalog_tables' | 'catalog_collections'} table
+ * @param {OrderedItem} item
+ * @param {OrderedItem} anchor
+ * @param {import('../../shared/catalogTypes').RelativePosition['placement']} placement
+ */
 export function placeRelative(db, table, item, anchor, placement) {
   if (placement !== 'before' && placement !== 'after') throw new CatalogError('Укажите место для перемещения.');
   if (item.id === anchor.id) return;

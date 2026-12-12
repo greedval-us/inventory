@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { PanelLeft } from 'lucide-vue-next';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
+import { useAppearanceStore } from '../stores/appearanceStore';
 import DesignEmblem from '../appearance/DesignEmblem.vue';
 import DesignLandscape from '../appearance/DesignLandscape.vue';
 import DesignIcon from '../appearance/DesignIcon.vue';
@@ -94,7 +94,7 @@ function dismissOnEscape(event: KeyboardEvent) {
   }
 }
 function dismissOutside(event: Event) {
-  if (menuOpen.value && !sidebar.value?.contains(event.target as Node)) closeMenu();
+  if (menuOpen.value && event.target instanceof Node && !sidebar.value?.contains(event.target)) closeMenu();
 }
 watch(() => route.fullPath, closeMenu);
 onMounted(() => {

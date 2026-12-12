@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Palette } from 'lucide-vue-next';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
-import { useThemeStore } from '../stores/themeStore.js';
+import { useAppearanceStore } from '../stores/appearanceStore';
+import { useThemeStore } from '../stores/themeStore';
 
 const store = useAppearanceStore();
 const theme = useThemeStore();

@@ -40,9 +40,16 @@ export function useColumnLayout(table: TemplateRef<HTMLTableElement>, section: (
     const viewport = grid.parentElement.clientWidth;
     if (!force && viewport === natural.value?.viewport) return;
     const read = () => {
-      const fields = Object.fromEntries(section().fields.map(({ key }, index) =>
-        [key, header.cells[index].getBoundingClientRect().width]));
-      natural.value = { fields, actions: header.cells[header.cells.length - 1].getBoundingClientRect().width, viewport };
+      const columns = section().fields;
+      const actions = header.cells[columns.length];
+      if (!actions || header.cells.length !== columns.length + 1) return;
+      const fields: Record<string, number> = {};
+      for (const [index, field] of columns.entries()) {
+        const cell = header.cells[index];
+        if (!cell) return;
+        fields[field.key] = cell.getBoundingClientRect().width;
+      }
+      natural.value = { fields, actions: actions.getBoundingClientRect().width, viewport };
     };
     return { grid, read };
   }
@@ -62,15 +69,21 @@ export function useColumnLayout(table: TemplateRef<HTMLTableElement>, section: (
     if (!base || (!draft.value && !customized.value)) return null;
     const fields = section().fields;
     const chosen = (key: string) => draft.value?.key === key ? draft.value.width : saved()?.[key];
-    const widths = fields.map(({ key }) => chosen(key) ?? base.fields[key]);
-    if (widths.some(width => width === undefined)) return null;
-    let total = widths.reduce((sum, width) => sum + width, base.actions);
+    const widths: number[] = [];
+    let total = base.actions;
+    for (const { key } of fields) {
+      const width = chosen(key) ?? base.fields[key];
+      if (width === undefined) return null;
+      widths.push(width);
+      total += width;
+    }
     // A trailing automatic column fills the available space. Explicit widths stay exact,
     // including in a section containing just one user-defined field.
-    const last = widths.length - 1;
-    if (chosen(fields[last].key) === undefined) {
-      const extra = Math.max(MIN_COLUMN_WIDTH - widths[last], base.viewport - total);
-      widths[last] += extra;
+    const last = fields.at(-1);
+    const lastWidth = widths.at(-1);
+    if (last && lastWidth !== undefined && chosen(last.key) === undefined) {
+      const extra = Math.max(MIN_COLUMN_WIDTH - lastWidth, base.viewport - total);
+      widths[widths.length - 1] = lastWidth + extra;
       total += extra;
     }
     return { widths, actions: base.actions, total };

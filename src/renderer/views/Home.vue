@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { Check, SearchX } from 'lucide-vue-next';
 import DesignIcon from '../appearance/DesignIcon.vue';
 import DesignLandscape from '../appearance/DesignLandscape.vue';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
+import { useAppearanceStore } from '../stores/appearanceStore';
 import { useRegistryStore } from '../stores/registryStore';
 import { useRegistryPageSize } from '../registry/useRegistryPageSize';
 import type { RegistryRow } from '../registry/catalog';
@@ -71,7 +71,7 @@ function changeQuery(value: string) {
   if (scope.value !== 'section') {
     return router.replace({ path: route.path, query: value ? { q: value } : {} });
   }
-  store.search(value);
+  return store.search(value);
 }
 
 function edit(row: RegistryRow | null) {

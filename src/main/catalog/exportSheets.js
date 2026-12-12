@@ -1,11 +1,20 @@
+import { DatabaseSync } from 'node:sqlite';
 import { CatalogError } from '../../shared/catalogError.js';
 import { requireCollection } from './collections.js';
-import { orderedRows } from './recordPages.js';
+import { iterateOrderedRows } from './recordPages.js';
 import { positiveId } from './schema.js';
 import { matchingRecords } from './searchFilter.js';
 import { listTableSorts } from './tableSorts.js';
 import { getTable } from './tables.js';
 
+/** @import { TableField, TableSchema, RegistryRow } from '../../shared/catalogTypes' */
+/** @import { ExportSelection } from '../../shared/inventoryApi' */
+/** @typedef {{ name: string, fields: TableField[], rows: Iterable<RegistryRow> }} ExportSheet */
+
+/**
+ * @param {TableSchema} table
+ * @param {string[]} keys
+ */
 function selectedFields(table, keys) {
   if (!Array.isArray(keys) || !keys.length) {
     throw new CatalogError(`Выберите хотя бы один столбец раздела «${table.name}».`);
@@ -19,6 +28,10 @@ function selectedFields(table, keys) {
   });
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {ExportSelection} input
+ */
 function exportSelection(db, input) {
   if (!input || !Array.isArray(input.sections) || !input.sections.length) {
     throw new CatalogError('Выберите хотя бы один раздел для экспорта.');
@@ -32,7 +45,9 @@ function exportSelection(db, input) {
   const { sql, params } = matchingRecords({ tableId, collectionId, query, field });
   const matchingIds = `SELECT id FROM (${sql}) WHERE table_id = ?`;
   const filtered = Boolean(query.trim() || field.trim());
+  /** @type {Set<number>} */
   const seen = new Set();
+  /** @type {{ table: TableSchema, fields: TableField[] }[]} */
   const sheets = [];
   for (const selection of input.sections) {
     const table = getTable(db, selection?.tableId);
@@ -44,21 +59,57 @@ function exportSelection(db, input) {
     const fields = selectedFields(table, selection.fieldKeys);
     sheets.push({ table, fields });
   }
-  return { sheets, matchingIds, params, filtered };
+  const match = filtered && db.prepare(matchingIds + ' LIMIT 1');
+  const selected = sheets.filter(({ table }) => !match || match.get(...params, table.id));
+  return { sheets: selected, matchingIds, params };
 }
 
 // Check the selection before the save dialog without sorting or materializing records.
+/**
+ * @param {DatabaseSync} db
+ * @param {ExportSelection} input
+ */
 export function exportSheetNames(db, input) {
-  const { sheets, matchingIds, params, filtered } = exportSelection(db, input);
-  const match = filtered && db.prepare(matchingIds + ' LIMIT 1');
-  return sheets.filter(({ table }) => !match || match.get(...params, table.id)).map(({ table }) => table.name);
+  return exportSelection(db, input).sheets.map(({ table }) => table.name);
 }
 
-export function exportSheets(db, input) {
-  const { sheets, matchingIds, params, filtered } = exportSelection(db, input);
+/**
+ * @param {DatabaseSync} db
+ * @param {ExportSelection} input
+ * @returns {ExportSheet[]}
+ */
+function sheetIterators(db, input) {
+  const { sheets, matchingIds, params } = exportSelection(db, input);
   const sorts = listTableSorts(db);
-  return sheets.flatMap(({ table, fields }) => {
-    const rows = orderedRows(db, table, matchingIds, [...params, table.id], { fields, sort: sorts[table.id] });
-    return rows.length || !filtered ? [{ name: table.name, fields, rows }] : [];
+  return sheets.map(({ table, fields }) => {
+    const rows = iterateOrderedRows(db, table, matchingIds, [...params, table.id], { fields, sort: sorts[table.id] ?? null });
+    return { name: table.name, fields, rows };
   });
+}
+
+/**
+ * @param {DatabaseSync} db
+ * @param {ExportSelection} input
+ */
+export function exportSheets(db, input) {
+  return sheetIterators(db, input).map(sheet => ({ ...sheet, rows: Array.from(sheet.rows) }));
+}
+
+/**
+ * @template T
+ * @param {string} filePath
+ * @param {ExportSelection} input
+ * @param {(sheets: ExportSheet[]) => Promise<T>} consume
+ * @returns {Promise<T>}
+ */
+export async function withExportSheets(filePath, input, consume) {
+  // A separate WAL reader keeps every sheet in the same snapshot while the
+  // application connection remains available between asynchronous XLSX writes.
+  const reader = new DatabaseSync(filePath, { readOnly: true });
+  try {
+    reader.exec('BEGIN');
+    return await consume(sheetIterators(reader, input));
+  } finally {
+    reader.close();
+  }
 }

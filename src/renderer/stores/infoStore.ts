@@ -1,10 +1,10 @@
 import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
+import type { AppInfo } from '../../shared/inventoryApi';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 
 export const useInfoStore = defineStore('info', () => {
-  /** @type {import('vue').ShallowRef<import('../../shared/inventoryApi').AppInfo | null>} */
-  const info = shallowRef(null);
+  const info = shallowRef<AppInfo | null>(null);
   const loading = ref(false);
   const error = ref('');
 

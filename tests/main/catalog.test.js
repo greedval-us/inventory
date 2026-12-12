@@ -19,6 +19,19 @@ function fixture(t) {
   return { db, catalog: createCatalog(db) };
 }
 
+test('поиск сообщает о пропавшей строке раздела и освобождает транзакцию', t => {
+  const { db, catalog } = fixture(t);
+  const table = catalog.createTable({ name: 'Проверка', fields: [{ label: 'Код', type: 'text' }] });
+  const row = catalog.saveRecord({ tableId: table.id, values: { f_1: 'A' } });
+  const connection = db.open();
+  connection.prepare('DELETE FROM inventory_1 WHERE id = ?').run(row.id);
+  for (const read of [catalog.searchRecords, catalog.searchRecordGroups]) {
+    assert.throws(() => read(), { name: 'CatalogError', message: /Не найдены данные записи/ });
+  }
+  connection.prepare('INSERT INTO inventory_1 (id, f_1) VALUES (?, ?)').run(row.id, 'A');
+  assert.deepEqual(catalog.searchRecords().rows, [row]);
+});
+
 test('обновляет существующий профиль, автоматически создаёт независимые SQL-имена и сохраняет типы', t => {
   const { db, catalog } = fixture(t);
   const old = new DatabaseSync(db.filePath);

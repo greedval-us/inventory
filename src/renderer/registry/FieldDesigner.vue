@@ -27,6 +27,7 @@ function moveField(id: number, offset: -1 | 1) {
   const index = fields.value.findIndex(field => field.id === id);
   if (index < 0 || index + offset < 0 || index + offset >= fields.value.length) return;
   const [field] = fields.value.splice(index, 1);
+  if (!field) return;
   fields.value.splice(index + offset, 0, field);
   focusRow(field.id, offset < 0 ? 'move-field-up' : 'move-field-down');
 }
@@ -34,7 +35,8 @@ function removeField(id: number) {
   const index = fields.value.findIndex(field => field.id === id);
   if (index < 0 || fields.value.length === 1) return;
   fields.value.splice(index, 1);
-  focusRow(fields.value[Math.min(index, fields.value.length - 1)].id);
+  const next = fields.value[index] ?? fields.value.at(-1);
+  if (next) focusRow(next.id);
 }
 </script>
 

@@ -39,7 +39,8 @@ export function useSectionDrag() {
     const item = dragged.value;
     const section = draggedSection.value;
     if (!item || !event.dataTransfer?.types.includes(section ? sectionFormat : collectionFormat)) return null;
-    const region = event.currentTarget as HTMLElement;
+    const region = event.currentTarget;
+    if (!(region instanceof HTMLElement)) return null;
     if (!section) {
       if (typeof target !== 'number' || item.id === target) return null;
       const heading = region.querySelector('.collection-heading') ?? region;
@@ -58,36 +59,36 @@ export function useSectionDrag() {
 
   function over(event: DragEvent, target: DropRegion) {
     const next = destination(event, target);
-    if (!next) return;
+    if (!next || !event.dataTransfer) return;
     event.preventDefault();
     event.stopPropagation();
-    event.dataTransfer!.dropEffect = 'move';
+    event.dataTransfer.dropEffect = 'move';
     hovered.value = next;
     hoveredRegion = event.currentTarget;
   }
 
   function leave(event: DragEvent) {
     if (event.currentTarget !== hoveredRegion) return;
-    const region = event.currentTarget as HTMLElement;
-    if (event.relatedTarget instanceof Node && region.contains(event.relatedTarget)) return;
+    const region = event.currentTarget;
+    if (region instanceof Node && event.relatedTarget instanceof Node && region.contains(event.relatedTarget)) return;
     hovered.value = null;
     hoveredRegion = null;
   }
 
   function take(event: DragEvent, target: DropRegion) {
     const next = destination(event, target);
-    if (!next) return null;
+    if (!next || !event.dataTransfer || !dragged.value) return null;
     event.preventDefault();
     event.stopPropagation();
     const format = draggedSection.value ? sectionFormat : collectionFormat;
-    const valid = event.dataTransfer!.getData(format) === String(dragged.value!.id);
+    const valid = event.dataTransfer.getData(format) === String(dragged.value.id);
     finish();
     return valid ? next : null;
   }
 
   function placementClass(kind: 'collection' | 'section', id: number) {
     const target = hovered.value;
-    if (target?.kind === kind && target.move.anchorId === id) return 'drop-' + target.move.placement;
+    return target?.kind === kind && target.move.anchorId === id ? 'drop-' + target.move.placement : undefined;
   }
 
   function overGroup(id: number | null) {

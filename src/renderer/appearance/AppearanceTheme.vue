@@ -2,8 +2,8 @@
 import { nextTick, ref } from 'vue';
 import { ChevronDown, Monitor, Moon, Palette, Sun } from 'lucide-vue-next';
 import { DESIGN_THEME_LABELS, THEME_LABELS } from '../../shared/settings.js';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
-import { useThemeStore } from '../stores/themeStore.js';
+import { useAppearanceStore } from '../stores/appearanceStore';
+import { useThemeStore } from '../stores/themeStore';
 import DesignLandscape from './DesignLandscape.vue';
 import DesignThemeDialog from './DesignThemeDialog.vue';
 

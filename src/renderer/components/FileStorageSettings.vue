@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import type { Folder } from '../../shared/inventoryApi';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { errorMessage } from '../registry/catalog';
 
-const location = ref<{ folder: string; custom: boolean }>();
+const location = ref<Folder>();
 const busy = ref(false);
 const error = ref('');
 const notice = ref('');

@@ -66,7 +66,7 @@ test('повторный выбор, закрытие, смена структу
   const destination = join(folder, 'другая база');
   await mkdir(destination);
   await services.relocateDatabase(destination);
-  services.openDatabase(original);
+  await services.openDatabase(original);
   assert.throws(() => importer.apply({ token: next.token, revision }), /заново/);
   assert.equal(services.catalog.searchRecords({ tableId }).total, 0);
 });

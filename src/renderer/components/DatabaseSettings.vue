@@ -18,8 +18,12 @@ const notices = {
   relocateDatabase: 'База данных перенесена.',
 };
 
+function isAction(value: string): value is keyof typeof notices {
+  return Object.hasOwn(notices, value);
+}
+
 onMounted(() => {
-  let action;
+  let action: string | null;
   try {
     action = sessionStorage.getItem(noticeKey);
     if (!action) return;
@@ -28,7 +32,7 @@ onMounted(() => {
     // The database is already open even when session storage is unavailable.
     return;
   }
-  notice.value = notices[action as keyof typeof notices] || notices.openDatabase;
+  notice.value = isAction(action) ? notices[action] : notices.openDatabase;
   heading.value?.focus();
 });
 

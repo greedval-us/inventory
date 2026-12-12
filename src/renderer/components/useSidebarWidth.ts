@@ -13,6 +13,7 @@ function readPreference() {
   } catch {
     // The sidebar can still be resized when profile storage is unavailable.
   }
+  return undefined;
 }
 
 export function useSidebarWidth(compact: MediaQueryList, onResize: (active: boolean) => void) {
@@ -37,7 +38,8 @@ export function useSidebarWidth(compact: MediaQueryList, onResize: (active: bool
   }
   function startResize(event: PointerEvent) {
     if (drag || !event.isPrimary || event.button !== 0) return;
-    const handle = event.currentTarget as HTMLElement;
+    const handle = event.currentTarget;
+    if (!(handle instanceof HTMLElement)) return;
     handle.focus({ preventScroll: true });
     handle.setPointerCapture(event.pointerId);
     drag = { handle, id: event.pointerId, x: event.clientX, width: width.value };

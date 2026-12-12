@@ -1,11 +1,28 @@
 import { CatalogError } from '../../shared/catalogError.js';
 import { tableAttachments } from './attachments.js';
 import { columnKey, rowsForUpdate } from './storedRows.js';
-import { physicalName } from './tableStorage.js';
+import { physicalName } from '../database/recordSchema.js';
 
+/** @import { DatabaseSync } from 'node:sqlite' */
+/** @import { GetFileCopies, Projection } from './types' */
+
+/**
+ * @param {DatabaseSync} db
+ * @param {Projection} source
+ * @param {Projection} copy
+ * @param {GetFileCopies} [getFileCopies]
+ * @param {number} [recordId]
+ */
 export function prepareRecordCopy(db, source, copy, getFileCopies, recordId) {
-  const fieldKeys = new Map(source.fields.map((field, i) => [columnKey(field), columnKey(copy.fields[i])]));
+  /** @type {Map<string, string>} */
+  const fieldKeys = new Map();
+  for (const [index, field] of source.fields.entries()) {
+    const target = copy.fields[index];
+    if (!target) throw new CatalogError('Столбцы раздела изменились. Повторите копирование.');
+    fieldKeys.set(columnKey(field), columnKey(target));
+  }
   const files = tableAttachments(db, source.id, recordId);
+  /** @type {ReadonlyMap<string, string>} */
   const copies = getFileCopies?.() ?? new Map();
   if (copies.size !== files.length || files.some(file => !copies.has(file.id))) {
     throw new CatalogError('Вложения раздела изменились. Повторите копирование.');
@@ -19,21 +36,30 @@ export function prepareRecordCopy(db, source, copy, getFileCopies, recordId) {
   const insertValues = db.prepare(`INSERT INTO ${physicalName(copy.id)}(${destination.join(', ')})
     SELECT ${['?', ...scalarKeys].join(', ')} FROM ${physicalName(source.id)} WHERE id = ?`);
   let nextFile = 0;
+  /** @param {number} id */
   function copyRow(id) {
     const inserted = insertRecord.run(copy.id, id, source.id);
     const newId = Number(inserted.lastInsertRowid);
     if (!inserted.changes || !insertValues.run(newId, id).changes) {
       throw new CatalogError('Запись не найдена в выбранном разделе.');
     }
-    while (files[nextFile]?.recordId === id) {
-      const file = files[nextFile++];
-      insertFile.run(copies.get(file.id), newId, fieldKeys.get(file.fieldKey), file.position, file.name, file.size);
+    for (let file = files[nextFile]; file?.recordId === id; file = files[++nextFile]) {
+      const fileId = copies.get(file.id);
+      const fieldKey = fieldKeys.get(file.fieldKey);
+      if (!fileId || !fieldKey) throw new CatalogError('Вложения раздела изменились. Повторите копирование.');
+      insertFile.run(fileId, newId, fieldKey, file.position, file.name, file.size);
     }
     return newId;
   }
   return { fieldKeys, copyRow };
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {Projection} source
+ * @param {Projection} copy
+ * @param {GetFileCopies} [getFileCopies]
+ */
 export function copyTableData(db, source, copy, getFileCopies) {
   const { fieldKeys, copyRow } = prepareRecordCopy(db, source, copy, getFileCopies);
   const keyMap = JSON.stringify(Object.fromEntries(fieldKeys));
