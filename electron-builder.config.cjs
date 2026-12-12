@@ -1,7 +1,8 @@
 const { rendererFiles, excludeDependencyMetadata } = require('./scripts/packagingFiles.cjs');
+const { APP_ID } = require('./src/shared/runtime.js');
 
 module.exports = {
-  appId: 'com.greedval.inventory',
+  appId: APP_ID,
   productName: 'Inventory',
   asar: true,
   directories: { output: 'release', buildResources: 'packaging' },

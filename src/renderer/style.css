@@ -83,7 +83,7 @@ p { margin: 6px 0 12px; color: var(--muted); }
   from { opacity: .35; transform: translateY(3px); }
   to { opacity: 1; transform: none; }
 }
-@media (max-width: 760px) {
+@media (--compact-sidebar) {
   .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: 45px minmax(0, 1fr); }
   .workspace { padding: 13px 16px 14px; }
   h1 { font-size: 1.643rem; }

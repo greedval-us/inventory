@@ -94,6 +94,18 @@ test('проверка количества столбцов сохраняет 
   assert.deepEqual(tooMany.rows, []);
 });
 
+test('импорт сообщает адреса ячеек с потерей точности и сохраняет исходные текстовые коды', async t => {
+  const values = ['0009007199254740993', '1e-500', '0,123456789012345678', '+0012,5000'];
+  const book = await bookFor(t, sheet => sheet.addRows(values.map(value => [value])));
+  const numbers = book.inspect('Данные', false, [field('номер', 'number')]);
+  assert.deepEqual(numbers.rows, []);
+  assert.deepEqual(numbers.issues.map(issue => issue.cell), ['A1', 'A2', 'A3']);
+  for (const issue of numbers.issues) assert.match(issue.message, /точности.*«Текст»/);
+  assert.deepEqual(numbers.preview, [['12.5']]);
+  const codes = book.inspect('Данные', false, [field('номер', 'text')]);
+  assert.deepEqual(codes.rows.map(row => row.номер), values);
+});
+
 test('вариант списка для числового кода соответствует видимым ведущим нулям Excel', async t => {
   const book = await bookFor(t, sheet => {
     sheet.getCell('A1').value = 42;
@@ -101,6 +113,16 @@ test('вариант списка для числового кода соотв�
   });
   const report = book.inspect('Данные', false, [field('код', 'select', { options: ['42', '0042'] })]);
   assert.deepEqual(report.rows, [{ код: '0042' }]);
+});
+
+test('предпросмотр строит список для текущего поля и ограничивает число примеров в ошибке', async t => {
+  const book = await bookFor(t, sheet => sheet.addRows([[' й '], ['Ёж']]));
+  const options = ['И\u0306', 'А', 'Б', 'В', 'Г', 'Д', 'Е'];
+  const report = book.inspect('Данные', false, [field('код', 'select', { options })]);
+  assert.deepEqual(report.preview, [['И\u0306']]);
+  assert.equal(report.issues[0].message, 'Допустимые значения — «И\u0306», «А», «Б», «В», «Г», «Д»…');
+  const revised = book.inspect('Данные', false, [field('код', 'select', { options: ['Й', 'ЁЖ'] })]);
+  assert.deepEqual(revised.rows, [{ код: 'Й' }, { код: 'ЁЖ' }]);
 });
 
 test('импорт допускает пустой цвет строки и указывает ячейку с неверным кодом', async t => {

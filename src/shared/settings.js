@@ -32,6 +32,8 @@ function validatedColor(value) {
   return color;
 }
 
+/** @returns {{ designTheme: keyof typeof DESIGN_THEME_LABELS, fontFamily: keyof typeof FONT_LABELS,
+ * fontSize: number, primaryColor: string | null, secondaryColor: string | null }} */
 export function validateAppearance(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).some(key => !Object.hasOwn(DEFAULT_APPEARANCE, key))) {

@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type TemplateRef } from 'vue';
 import { GROUP_SCROLL_PAGE_SIZE, MAX_PAGE_SIZE } from '../../shared/registryPaging.js';
 import type { useRegistryStore } from '../stores/registryStore';
 
@@ -52,8 +52,7 @@ function measurePage(area: HTMLElement, cards: HTMLElement[], sections: SectionP
   return 0;
 }
 
-export function useRegistryPageSize(store: ReturnType<typeof useRegistryStore>) {
-  const resultsArea = ref<HTMLElement>();
+export function useRegistryPageSize(store: ReturnType<typeof useRegistryStore>, resultsArea: TemplateRef<HTMLElement>) {
   const pageSections = ref(false);
   const sections = computed<SectionPage[]>(() => store.tableId == null
     ? store.visibleSections.map(({ table, total, offset }) => ({ id: table.id, total, offset }))
@@ -142,5 +141,5 @@ export function useRegistryPageSize(store: ReturnType<typeof useRegistryStore>) 
     observer.disconnect();
     document.fonts.removeEventListener('loadingdone', scheduleMeasure);
   });
-  return { resultsArea, pageSections, scheduleMeasure };
+  return { pageSections, scheduleMeasure };
 }

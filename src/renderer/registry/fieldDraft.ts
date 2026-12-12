@@ -33,6 +33,10 @@ export function matchesStoredField(draft: FieldDraft, stored: TableField) {
     choice.source === stored.options![index] && choice.label.trim() === choice.source);
 }
 
+export function canCollectOptions(source: TableField) {
+  return source.type !== 'select' && source.type !== 'files';
+}
+
 export function fieldDefinitions(drafts: FieldDraft[]) {
   if (!drafts.length) throw new Error('Добавьте хотя бы одно поле.');
   const labels = new Set<string>();
@@ -50,7 +54,7 @@ export function fieldDefinitions(drafts: FieldDraft[]) {
     if (field.type === 'files') return { ...definition, fileKind: field.fileKind };
     if (field.type !== 'select') return definition;
     const editingOptions = field.source?.type === 'select';
-    const collectingOptions = field.source && !editingOptions;
+    const collectingOptions = field.source && canCollectOptions(field.source);
     const options = editingOptions
       ? field.choices.map(option => option.label.trim())
       : field.options.split(/\r?\n/).map(option => option.trim()).filter(Boolean);

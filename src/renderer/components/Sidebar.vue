@@ -12,6 +12,7 @@ import CollectionEditor from '../registry/CollectionEditor.vue';
 import { SectionEditor } from '../registry/asyncDialogs';
 import LibraryNavigation from './LibraryNavigation.vue';
 import { useSidebarWidth } from './useSidebarWidth';
+import { COMPACT_SIDEBAR_QUERY } from './sidebarLayout.js';
 
 const emit = defineEmits<{ resizing: [active: boolean] }>();
 const registry = useRegistryStore();
@@ -23,7 +24,7 @@ const menuButton = ref<HTMLButtonElement>();
 const menuOpen = ref(false);
 const creatingCollection = ref(false);
 const deletingSection = shallowRef<TableSchema | null>(null);
-const compact = window.matchMedia('(max-width: 760px)');
+const compact = window.matchMedia(COMPACT_SIDEBAR_QUERY);
 const { width, minWidth, limit, startResize, moveResize, finishResize, cancelResize, resizeWithKeys } =
   useSidebarWidth(compact, active => emit('resizing', active));
 const links = [
@@ -182,8 +183,8 @@ onBeforeUnmount(() => {
   width: 100%; margin-bottom: 7px; border-radius: var(--design-frame-radius, 7px);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-@media (max-height: 620px), (max-width: 760px) { .sidebar-panorama { display: none; } }
-@media (max-width: 760px) {
+@media (max-height: 620px), (--compact-sidebar) { .sidebar-panorama { display: none; } }
+@media (--compact-sidebar) {
   .sidebar { z-index: 8; width: auto; border-inline-end: 0; border-bottom: 1px solid var(--line); }
   .sidebar-resize { display: none; }
   .sidebar-head { height: 100%; padding: 0 15px; justify-content: flex-start; gap: 12px; }

@@ -19,6 +19,25 @@ const catalog = createCatalog(database);
 const mib = bytes => Math.round(bytes / 1024 / 1024 * 100) / 100;
 const round = value => Math.round(value * 100) / 100;
 
+function measureListImport() {
+  const options = Array.from({ length: 1000 }, (_, i) => 'Вариант ' + i);
+  const table = catalog.createTable({ name: 'Справочник', fields: [{ label: 'Модель', type: 'select', options }] });
+  const batchSize = 1000;
+  const times = { first: [], last: [] };
+  for (let pass = 0; pass < 4; pass++) {
+    for (const position of pass % 2 ? ['last', 'first'] : ['first', 'last']) {
+      const value = position === 'first' ? options[0] : options.at(-1);
+      const rows = Array.from({ length: batchSize }, () => ({ f_1: value }));
+      const start = performance.now();
+      const result = catalog.importRecords({ tableId: table.id, fields: table.fields, rows });
+      times[position].push(round(performance.now() - start));
+      assert.equal(result.added, batchSize);
+      assert.equal(catalog.searchRecords({ tableId: table.id, limit: 1 }).rows[0].values.f_1, value);
+    }
+  }
+  return { batchSize, optionCount: options.length, firstMs: times.first, lastMs: times.last };
+}
+
 try {
   const table = catalog.createTable({ name: 'Нагрузочная проверка', fields: [
     { label: 'Название', type: 'text' }, { label: 'Номер', type: 'number' },
@@ -84,7 +103,7 @@ try {
   }
   global.gc();
   const retainedAfter = process.memoryUsage().heapUsed;
-  console.log(JSON.stringify({ node: process.version, rowCount, seedMs, measurements,
+  console.log(JSON.stringify({ node: process.version, rowCount, seedMs, measurements, listImport: measureListImport(),
     repeatedQueries: 60, retainedBeforeMiB: mib(retainedBefore), retainedAfterMiB: mib(retainedAfter),
     retainedGrowthMiB: mib(retainedAfter - retainedBefore),
     note: 'Heap growth is sampled after each query, not a peak. Timings are diagnostic, not CI thresholds.',

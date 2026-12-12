@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type TemplateRef } from 'vue';
 import { MIN_COLUMN_WIDTH } from '../../shared/columnWidths.js';
 import type { TableSchema } from './catalog';
 
@@ -26,8 +26,8 @@ const observer = new ResizeObserver(entries => {
   measureTogether(changed);
 });
 
-export function useColumnLayout(section: () => TableSchema, saved: () => Record<string, number> | undefined) {
-  const table = ref<HTMLTableElement>();
+export function useColumnLayout(table: TemplateRef<HTMLTableElement>, section: () => TableSchema,
+  saved: () => Record<string, number> | undefined) {
   const natural = shallowRef<NaturalLayout>();
   const draft = ref<{ key: string; width: number } | null>(null);
   const customized = computed(() => section().fields.some(field => saved()?.[field.key] !== undefined));
@@ -94,5 +94,5 @@ export function useColumnLayout(section: () => TableSchema, saved: () => Record<
     measurements.delete(container);
   });
 
-  return { table, layout, preview, cancel: () => { draft.value = null; } };
+  return { layout, preview, cancel: () => { draft.value = null; } };
 }

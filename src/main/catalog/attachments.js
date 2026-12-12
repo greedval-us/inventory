@@ -1,10 +1,9 @@
 import { CatalogError } from '../../shared/catalogError.js';
 import { acceptsAttachment } from '../../shared/attachmentKinds.js';
-
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+import { isAttachmentId, requireId } from '../attachments/fileNames.js';
 
 export function getAttachment(db, id, owner) {
-  if (typeof id !== 'string' || !uuid.test(id)) throw new CatalogError('Некорректный идентификатор вложения.');
+  requireId(id);
   const select = 'SELECT id, name, size FROM catalog_attachments WHERE id = ?';
   const file = owner
     ? db.prepare(select + ' AND record_id = ? AND field_key = ?').get(id, owner.recordId ?? null, owner.fieldKey)
@@ -35,7 +34,7 @@ export function attachmentValues(db, field, raw, previous, owner, resolveStaged)
   const seen = new Set();
   return Array.from(input, item => {
     const id = typeof item === 'string' ? item : item?.id;
-    if (typeof id !== 'string' || !uuid.test(id) || seen.has(id)) {
+    if (!isAttachmentId(id) || seen.has(id)) {
       throw new CatalogError(`Неизвестное или повторяющееся вложение в поле «${field.label}».`);
     }
     seen.add(id);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstatSync, writeFileSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { basename } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { acceptsAttachment } from '../../shared/attachmentKinds.js';
@@ -8,10 +8,10 @@ import { listAttachments, tableAttachments } from '../catalog/attachments.js';
 import { prepareTableCopy } from '../catalog/tables.js';
 import { positiveId } from '../catalog/schema.js';
 import { absolutePath, sameFile } from '../database/databaseFiles.js';
-import {
-  checkedBlob, decodeState, draftPath, folderOf, objectPath, openFolder, readState, recoverDrafts, removeFile, requireId,
-} from './storageFiles.js';
-import { copyBlob, downloadTo } from './fileTransfers.js';
+import { requireId } from './fileNames.js';
+import { checkedBlob, folderOf, objectPath, openFolder, readState, recoverDrafts } from './storageFiles.js';
+import { copyDraftBlob, downloadTo } from './fileTransfers.js';
+import { removeDraft, sweepRemovedAttachments } from './cleanup.js';
 import { activeStorage, changeFolder } from './storageLocation.js';
 
 function report(error, message) {
@@ -20,26 +20,7 @@ function report(error, message) {
   return new CatalogError(message);
 }
 
-function quietly(action) {
-  // Interrupted cleanup is retried from the draft markers and the database deletion queue.
-  try { action(); } catch (error) { console.warn('Inventory attachment cleanup:', error.message); }
-}
-
 function publicFile({ id, name, size }) { return { id, name, size }; }
-
-async function copyDraftBlob(from, folder, id) {
-  const marker = draftPath(folder, id);
-  const to = objectPath(folder, id);
-  writeFileSync(marker, '', { flag: 'wx' });
-  try { await copyBlob(from, to); }
-  catch (error) {
-    // Preserve the recovery marker if cleanup of our new blob failed (e.g. a Windows file lock).
-    quietly(() => {
-      if (error.code === 'EEXIST' || !lstatSync(to, { throwIfNoEntry: false })) removeFile(marker);
-    });
-    throw error;
-  }
-}
 
 export class AttachmentStorage {
   #database;
@@ -92,7 +73,7 @@ export class AttachmentStorage {
         for (const draft of drafts) {
           const old = draft.state;
           draft.state = next;
-          quietly(() => this.#removeDraft(old, draft.id, true));
+          removeDraft(old, draft.id, true);
         }
       }
       return this.location();
@@ -140,7 +121,7 @@ export class AttachmentStorage {
       return result;
     } catch (error) { throw report(error, errorMessage + ' Проверьте папку вложений и права на запись.'); }
     finally {
-      for (const id of copies.values()) quietly(() => this.#removeDraft(state, id, !committed));
+      for (const id of copies.values()) removeDraft(state, id, !committed);
       this.#active--;
     }
   }
@@ -179,15 +160,9 @@ export class AttachmentStorage {
       for (const file of selected) this.#pending.set(file.id, file);
       return selected.map(publicFile);
     } catch (error) {
-      for (const item of selected) quietly(() => this.#removeDraft(item.state, item.id, true));
+      for (const item of selected) removeDraft(item.state, item.id, true);
       throw report(error, 'Не удалось прикрепить файлы. Проверьте файлы и доступ к папке вложений.');
     } finally { this.#active--; }
-  }
-
-  #removeDraft(state, id, includeBlob) {
-    const folder = openFolder(state);
-    if (includeBlob) removeFile(objectPath(folder, id));
-    removeFile(draftPath(folder, id));
   }
 
   discard(ids) {
@@ -196,7 +171,7 @@ export class AttachmentStorage {
       const item = this.#pending.get(requireId(id));
       if (!item) continue;
       this.#pending.delete(id);
-      quietly(() => this.#removeDraft(item.state, id, true));
+      removeDraft(item.state, id, true);
     }
   }
 
@@ -235,33 +210,12 @@ export class AttachmentStorage {
         const item = this.#pending.get(file.id);
         if (!item) continue;
         this.#pending.delete(item.id);
-        quietly(() => this.#removeDraft(item.state, item.id, false));
+        removeDraft(item.state, item.id, false);
       }
     }
   }
 
-  sweep() {
-    quietly(() => {
-      const folders = new Map();
-      for (const { id, storage } of this.catalog.listRemovedAttachments()) {
-        if (!folders.has(storage)) {
-          const state = storage && decodeState(storage);
-          // A database snapshot can inherit its source's pending cleanup. The source still owns those files.
-          if (!state || !sameFile(state.databasePath, this.#database.filePath)) folders.set(storage, null);
-          else {
-            try { folders.set(storage, openFolder(state)); }
-            catch { folders.set(storage, false); } // Retry when this disk is available again.
-          }
-        }
-        const folder = folders.get(storage);
-        if (folder === false) continue;
-        quietly(() => {
-          if (folder) removeFile(objectPath(folder, id));
-          this.catalog.forgetRemovedAttachment(id);
-        });
-      }
-    });
-  }
+  sweep() { sweepRemovedAttachments(this.catalog, this.#database.filePath); }
 
   reset() { this.discard([...this.#pending.keys()]); this.#scanned = null; }
   close() { this.#closed = true; this.reset(); }

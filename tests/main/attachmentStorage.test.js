@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import fsPromises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
@@ -33,6 +33,13 @@ function fixture(t) {
 function setup(app) {
   const table = app.catalog.createTable({ name: 'Техника', fields: [{ type: 'files', fileKind: 'image', label: 'Фото' }] });
   return { tableId: table.id, fieldKey: table.fields[0].key };
+}
+
+function copyStorage(source, parent) {
+  const target = join(parent, basename(source));
+  mkdirSync(target, { recursive: true });
+  for (const name of readdirSync(source)) copyFileSync(join(source, name), join(target, name));
+  return target;
 }
 
 test('копия одной записи получает независимые фото и документы с сохранением порядка', async t => {
@@ -402,7 +409,7 @@ test('восстанавливает вложения на новом компь
   const localBackup = folder('База с соседней папкой');
   copyFileSync(database, join(backup, 'база.db'));
   copyFileSync(database, join(localBackup, 'база.db'));
-  cpSync(previous.folder, join(localBackup, 'inventory-files', basename(previous.folder)), { recursive: true });
+  copyStorage(previous.folder, join(localBackup, 'inventory-files'));
   renameSync(custom, custom + '-копия');
   renameSync(database, database + '-offline');
   const restored = start();
@@ -419,6 +426,73 @@ test('восстанавливает вложения на новом компь
   assert.equal(restored.attachments.location().custom, false);
   await restored.attachments.download(item.id, recovered);
   assert.equal(readFileSync(recovered, 'utf8'), 'image');
+});
+
+test('целая резервная копия восстанавливает повреждённую папку, сохраняя новые черновики', async t => {
+  const { root, start, folder } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const file = join(root, 'фото.png');
+  writeFileSync(file, 'сохранено');
+  const [photo] = await app.attachments.stage(owner, [file]);
+  const row = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [photo] } });
+  const current = app.attachments.location();
+  const backup = copyStorage(current.folder, folder('Резервная копия'));
+  const upload = join(root, 'новый.png');
+  writeFileSync(upload, 'черновик');
+  const [draft] = await app.attachments.stage({ ...owner, recordId: row.id }, [upload]);
+  const draftPath = join(current.folder, draft.id + '.blob');
+  rmSync(join(current.folder, photo.id + '.blob'));
+
+  const marker = join(backup, '.inventory-storage.json');
+  const original = readFileSync(marker, 'utf8');
+  writeFileSync(marker, JSON.stringify({ ...JSON.parse(original), databasePath: join(root, 'другая.sqlite') }));
+  await assert.rejects(app.attachments.setFolder(backup), CatalogError);
+  assert.deepEqual(app.attachments.location(), current);
+  assert.ok(existsSync(draftPath));
+  writeFileSync(marker, original);
+
+  renameSync(draftPath, draftPath + '.offline');
+  await assert.rejects(app.attachments.setFolder(dirname(backup)), /новый\.png/);
+  assert.deepEqual(readdirSync(dirname(backup)), [basename(backup)]);
+  assert.deepEqual(app.attachments.location(), current);
+  renameSync(draftPath + '.offline', draftPath);
+
+  const next = await app.attachments.setFolder(backup);
+  assert.notEqual(next.folder, backup);
+  assert.notEqual(next.folder, current.folder);
+  assert.ok(existsSync(join(backup, photo.id + '.blob')));
+  assert.ok(!existsSync(draftPath));
+  app.catalog.saveRecord({ tableId: owner.tableId, id: row.id, values: { f_1: [photo, draft] } });
+  for (const [item, expected] of [[photo, 'сохранено'], [draft, 'черновик']]) {
+    const target = join(root, 'восстановлено.png');
+    await app.attachments.download(item.id, target);
+    assert.equal(readFileSync(target, 'utf8'), expected);
+  }
+});
+
+test('копию базы можно открыть для восстановления, когда у оригинала пропал один файл', async t => {
+  const { root, start, folder } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const file = join(root, 'вид.png');
+  writeFileSync(file, 'оригинал');
+  const [photo] = await app.attachments.stage(owner, [file]);
+  app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [photo] } });
+  const current = app.attachments.location().folder;
+  const backup = copyStorage(current, folder('Отдельный архив'));
+  const copy = join(folder('Копия базы'), 'база.db');
+  const database = app.info.databasePath;
+  app.close();
+  copyFileSync(database, copy);
+  rmSync(join(current, photo.id + '.blob'));
+
+  const next = start();
+  next.openDatabase(copy);
+  await next.attachments.setFolder(dirname(backup));
+  const target = join(root, 'результат.png');
+  await next.attachments.download(photo.id, target);
+  assert.equal(readFileSync(target, 'utf8'), 'оригинал');
 });
 
 test('сбой копирования оставляет прежнее хранилище и файлы пользователя на месте', async t => {
@@ -468,6 +542,42 @@ test('отключённый диск можно сменить после уд�
   app.attachments.location();
   assert.deepEqual(app.catalog.listRemovedAttachmentIds(), []);
   assert.equal(existsSync(join(previous.folder, file.id + '.blob')), false);
+});
+
+test('очистка подтверждает одной пачкой успешные удаления и повторяет только неудачные', async t => {
+  const { root, start } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const file = join(root, 'фото.png');
+  writeFileSync(file, 'данные');
+  const files = await app.attachments.stage(owner, [file, file, file]);
+  const row = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: files } });
+  const [first, locked, last] = files;
+  const path = join(app.attachments.location().folder, locked.id + '.blob');
+  const acknowledge = t.mock.method(app.attachments.catalog, 'forgetRemovedAttachments');
+  const warning = t.mock.method(console, 'warn', () => {});
+  const unlink = fs.unlinkSync;
+  const lock = t.mock.method(fs, 'unlinkSync', file => {
+    if (file === path) throw Object.assign(new Error('locked'), { code: 'EBUSY' });
+    return unlink(file);
+  });
+  try {
+    syncBuiltinESMExports();
+    app.catalog.deleteRecord({ tableId: owner.tableId, id: row.id });
+  } finally {
+    lock.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(app.catalog.listRemovedAttachmentIds(), [locked.id]);
+  assert.equal(warning.mock.callCount(), 1);
+  assert.ok(existsSync(path));
+  assert.equal(acknowledge.mock.callCount(), 1);
+  assert.deepEqual(new Set(acknowledge.mock.calls[0].arguments[0]), new Set([first.id, last.id]));
+  app.attachments.location();
+  assert.equal(acknowledge.mock.callCount(), 2);
+  assert.deepEqual(acknowledge.mock.calls[1].arguments[0], [locked.id]);
+  assert.deepEqual(app.catalog.listRemovedAttachmentIds(), []);
+  assert.ok(!existsSync(path));
 });
 
 test('перенос обрабатывает изменение вложений во время фонового копирования', async t => {

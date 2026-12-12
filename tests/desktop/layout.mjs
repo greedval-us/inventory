@@ -165,7 +165,9 @@ export async function checkLayout(window, evaluate, waitFor) {
       assert.ok(await evaluate(`(() => {
         const grid = document.querySelector('.grid-scroll');
         const reference = document.createElement('div');
-        reference.style.cssText = 'position: absolute; width: 60px; height: 40px; overflow-x: scroll;';
+        // Match the grid's fractional height so both client heights round alike at 150% scaling.
+        reference.style.cssText = 'position: absolute; width: 60px; overflow-x: scroll;';
+        reference.style.height = grid.getBoundingClientRect().height + 'px';
         document.body.append(reference);
         const expected = reference.offsetHeight - reference.clientHeight;
         reference.remove();

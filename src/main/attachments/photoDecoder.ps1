@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationCore
+$maxEdge = 1920
 
 # Inspect only the first frame. Decode to the display size before converting its pixels.
 $stream = [IO.File]::OpenRead($env:INVENTORY_PREVIEW_INPUT)
@@ -21,16 +22,16 @@ try {
         $stream.Position = 0
         $bitmap.StreamSource = $stream
         if ($frame.PixelWidth -ge $frame.PixelHeight) {
-            $bitmap.DecodePixelWidth = [Math]::Min(1920, $frame.PixelWidth)
+            $bitmap.DecodePixelWidth = [Math]::Min($maxEdge, $frame.PixelWidth)
         } else {
-            $bitmap.DecodePixelHeight = [Math]::Min(1920, $frame.PixelHeight)
+            $bitmap.DecodePixelHeight = [Math]::Min($maxEdge, $frame.PixelHeight)
         }
         $bitmap.EndInit()
     } catch {
         # Some camera codecs expose only the embedded preview.
         $bitmap = $frame.Thumbnail
         if (!$bitmap) { throw }
-        $scale = 1920.0 / [Math]::Max($bitmap.PixelWidth, $bitmap.PixelHeight)
+        $scale = $maxEdge / [Math]::Max($bitmap.PixelWidth, $bitmap.PixelHeight)
         if ($scale -lt 1) {
             $resize = New-Object Windows.Media.ScaleTransform -ArgumentList $scale, $scale
             $bitmap = New-Object Windows.Media.Imaging.TransformedBitmap -ArgumentList $bitmap, $resize

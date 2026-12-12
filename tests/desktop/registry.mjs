@@ -161,7 +161,13 @@ async function exerciseRegistry(phase) {
   await expectRows();
   await startRecord(diskSection);
   await fill(await field('Модель'), 'Накопитель Север');
-  await fill(await field('Ёмкость'), '12450');
+  const capacity = await field('Ёмкость');
+  await fill(capacity, '9007199254740993');
+  await click(action('save-record'));
+  await until('Предупреждение о потере точности', () =>
+    document.querySelector('dialog [role=alert]')?.textContent.includes('«Текст»'));
+  if (capacity.value !== '9007199254740993') throw new Error('После ошибки ввода должно остаться исходное число.');
+  await fill(capacity, '12450,0');
   await chooseByText(await field('Интерфейс'), 'SATA');
   (await field('На складе')).click();
   await saveRecord();

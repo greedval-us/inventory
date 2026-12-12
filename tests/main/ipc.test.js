@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { registerIpcHandlers } from '../../src/main/ipc/registerIpcHandlers.js';
 import { CHANNELS } from '../../src/shared/channels.js';
+import { DEV_SERVER_URL } from '../../src/shared/runtime.js';
 import { CatalogError } from '../../src/shared/catalogError.js';
 
 test('IPC принимает запросы только из главного документа открытого окна', async () => {
   const handlers = new Map();
-  const rendererUrl = 'http://127.0.0.1:5175/';
+  const rendererUrl = DEV_SERVER_URL + '/';
   const mainFrame = { url: rendererUrl + '#/settings' };
   const webContents = { mainFrame };
   const window = { webContents, isDestroyed: () => false };
@@ -20,7 +21,7 @@ test('IPC принимает запросы только из главного �
   assert.deepEqual(await invoke(webContents, mainFrame), info);
   await assert.rejects(invoke(webContents, { url: mainFrame.url }), /отклонён/);
   await assert.rejects(invoke({}, mainFrame), /отклонён/);
-  mainFrame.url = 'http://127.0.0.1:5175/other.html';
+  mainFrame.url = rendererUrl + 'other.html';
   await assert.rejects(invoke(webContents, mainFrame), /отклонён/);
 });
 

@@ -148,7 +148,7 @@ async function drop(event: DragEvent, target: DropRegion) {
       <button type="button" class="nav-item" data-action="new-collection" @click="emit('createCollection')">
         <DesignIcon name="newCollection" /><span>Создать коллекцию</span>
       </button>
-      <button v-if="registry.schemaError" type="button" class="secondary" @click="registry.refreshTables">Загрузить разделы</button>
+      <button v-if="registry.schemaError" type="button" class="secondary" @click="registry.refreshTables()">Загрузить разделы</button>
     </div>
     <p v-if="moveError" class="move-error" role="alert">{{ moveError }}</p>
   </div>
@@ -190,7 +190,7 @@ h2 { margin: 0 10px 5px; font-size: 0.8214rem; font-weight: 640; color: var(--mu
 .library-actions { display: grid; flex: none; gap: 1px; padding-top: 3px; }
 .library-actions .nav-item { color: var(--accent); }
 .library-actions button.nav-item { background: transparent; border: 0; text-align: start; }
-@media (max-width: 760px) {
+@media (--compact-sidebar) {
   .library-navigation { margin-block: 8px; }
 }
 </style>

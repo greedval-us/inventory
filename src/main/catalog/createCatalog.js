@@ -23,6 +23,10 @@ function transaction(db, begin, operation) {
 export function createCatalog(database, { resolveStaged } = {}) {
   const read = operation => input => transaction(database.open(), 'BEGIN', db => operation(db, input));
   const write = operation => (...args) => transaction(database.open(), 'BEGIN IMMEDIATE', db => operation(db, ...args));
+  const forgetRemovedAttachments = write((db, ids) => {
+    const remove = db.prepare('DELETE FROM removed_attachments WHERE id = ?');
+    for (const id of ids) remove.run(id);
+  });
   return {
     listTables: () => listTables(database.open()),
     getTable: read(getTable),
@@ -57,6 +61,7 @@ export function createCatalog(database, { resolveStaged } = {}) {
     listAttachments: read(listAttachments),
     listRemovedAttachmentIds: read(db => db.prepare('SELECT id FROM removed_attachments').all().map(file => file.id)),
     listRemovedAttachments: read(db => db.prepare('SELECT id, storage FROM removed_attachments').all()),
-    forgetRemovedAttachment: write((db, id) => db.prepare('DELETE FROM removed_attachments WHERE id = ?').run(id)),
+    forgetRemovedAttachments,
+    forgetRemovedAttachment: id => forgetRemovedAttachments([id]),
   };
 }
