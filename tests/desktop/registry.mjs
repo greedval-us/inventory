@@ -160,6 +160,18 @@ async function exerciseRegistry(phase) {
   expectHeaders(emptyDocuments, ['Название', 'Комментарий']);
   await expectRows();
   await startRecord(diskSection);
+  const sectionChoice = await find('dialog select[name=tableId]');
+  await chooseByText(sectionChoice, documentSection);
+  await fill(await field('Название'), 'Черновик');
+  await chooseByText(sectionChoice, diskSection);
+  await click(action('cancel-change-section'));
+  await until('Отмена смены раздела', () => !document.querySelector(action('cancel-change-section')));
+  if (sectionChoice.selectedOptions[0].textContent !== documentSection || (await field('Название')).value !== 'Черновик') {
+    throw new Error('Отмена должна сохранить раздел и значения черновика.');
+  }
+  await chooseByText(sectionChoice, diskSection);
+  await click(action('confirm-change-section'));
+  if ((await field('Модель')).value) throw new Error('В новом разделе должны быть пустые поля.');
   await fill(await field('Модель'), 'Накопитель Север');
   const capacity = await field('Ёмкость');
   await fill(capacity, '9007199254740993');

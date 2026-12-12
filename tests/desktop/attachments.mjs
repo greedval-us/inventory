@@ -96,6 +96,14 @@ export async function checkAttachments(window, evaluate, waitFor, profile, phase
       openFiles = paths;
       await click(field + ' ' + action('pick-attachments'));
       await waitFor('document.querySelectorAll(' + JSON.stringify(field + ' li[data-attachment-id]') + ').length === 2');
+      const picker = 'dialog select[name=tableId]';
+      const original = await evaluate(q(picker) + '.value');
+      const other = await evaluate('Array.from(' + q(picker) + '.options).find(o => !o.disabled && !o.selected).value');
+      await fill(picker, other, 'change');
+      await click(action('cancel-change-section'));
+      await waitFor('!' + q(action('cancel-change-section')));
+      assert.equal(await evaluate(q(picker) + '.value'), original);
+      // Saving the original draft also verifies its staged files survived cancellation.
       await click(action('save-record'));
       await waitFor(cell + '?.textContent.includes(' + JSON.stringify(second) + ')');
       // The selected source can change; saved and downloaded bytes must remain the originals.

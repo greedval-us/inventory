@@ -19,12 +19,17 @@ const notices = {
 };
 
 onMounted(() => {
-  const action = sessionStorage.getItem(noticeKey);
-  if (action) {
+  let action;
+  try {
+    action = sessionStorage.getItem(noticeKey);
+    if (!action) return;
     sessionStorage.removeItem(noticeKey);
-    notice.value = notices[action as keyof typeof notices] || notices.openDatabase;
-    heading.value?.focus();
+  } catch {
+    // The database is already open even when session storage is unavailable.
+    return;
   }
+  notice.value = notices[action as keyof typeof notices] || notices.openDatabase;
+  heading.value?.focus();
 });
 
 async function choose(action: keyof typeof notices) {
@@ -35,7 +40,11 @@ async function choose(action: keyof typeof notices) {
   try {
     const result = await getDesktopApi()[action]();
     if (result) {
-      sessionStorage.setItem(noticeKey, action);
+      try {
+        sessionStorage.setItem(noticeKey, action);
+      } catch {
+        // A missing notice must not prevent the switch to the new database.
+      }
       // Restart all stores so queued UI state and table preferences belong to this file.
       window.location.reload();
       return;
