@@ -6,6 +6,8 @@ import electron from 'electron';
 import { CatalogError } from '../../shared/catalogError.js';
 
 const run = promisify(execFile);
+const DECODE_TIMEOUT_MS = 30_000;
+const MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
 let command;
 let active;
 
@@ -21,7 +23,7 @@ export async function decodeWindowsPhoto(filePath) {
     const shell = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
     const { stdout } = await run(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', command], {
       env: { ...process.env, INVENTORY_PREVIEW_INPUT: filePath },
-      encoding: 'buffer', windowsHide: true, timeout: 30000, maxBuffer: 16 * 1024 * 1024, signal: controller.signal,
+      encoding: 'buffer', windowsHide: true, timeout: DECODE_TIMEOUT_MS, maxBuffer: MAX_PREVIEW_BYTES, signal: controller.signal,
     });
     if (!stdout.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error('Invalid PNG');
     return stdout;

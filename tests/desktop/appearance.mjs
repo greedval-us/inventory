@@ -74,6 +74,8 @@ export async function checkAppearance(window, evaluate, waitFor, phase) {
     assert.deepEqual(await evaluate('Array.from(' + sizes + '.options, option => Number(option.value))'),
       [12, 13, 14, 15, 16, 17, 18, 19, 20]);
     assert.deepEqual(await evaluate('window.inventory.getAppearance()'), DEFAULT_APPEARANCE);
+    assert.equal(await evaluate(control('input[name="primaryColor"]') + '.value'), '#83baff');
+    assert.equal(await evaluate(control('input[name="secondaryColor"]') + '.value'), '#20232b');
     await checkSettingsLayout(window, evaluate, waitFor, 14);
     await evaluate('localStorage.setItem("smoke-default-appearance", JSON.stringify((' + currentStyles + ')()))');
     await change('select[name="fontSize"]', 16);

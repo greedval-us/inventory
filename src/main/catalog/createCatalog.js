@@ -2,7 +2,7 @@ import { deleteCollection, listCollections, moveCollection, saveCollection } fro
 import { copyTableStructure, deleteTable, getFileField, getTable, insertTable, listTables, moveTable, previewFieldOptions, updateTable } from './tables.js';
 import { copyRecord, deleteRecord, importRecords, saveRecord } from './records.js';
 import { searchRecordGroups, searchRecords } from './search.js';
-import { exportSheets } from './exportSheets.js';
+import { exportSheetNames, exportSheets } from './exportSheets.js';
 import { listTableSorts, setTableSort } from './tableSorts.js';
 import { listColumnWidths, setColumnWidth } from './columnWidths.js';
 import { getAttachment, listAttachments } from './attachments.js';
@@ -50,6 +50,7 @@ export function createCatalog(database, { resolveStaged } = {}) {
     deleteRecord: input => deleteRecord(database.open(), input),
     searchRecords: read(searchRecords),
     searchRecordGroups: read(searchRecordGroups),
+    exportSheetNames: read(exportSheetNames),
     exportSheets: read(exportSheets),
     getFileField: read(getFileField),
     getAttachment: read(getAttachment),

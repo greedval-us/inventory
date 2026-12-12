@@ -106,6 +106,8 @@ export async function checkDatabaseLocation(window, evaluate, waitFor, profile, 
       await choose('create-database', null, files.original);
       assert.deepEqual(await records(), [originalRecord]);
       mkdirSync(files.folder);
+      // The renderer must still reload when it cannot persist the success notice.
+      await evaluate(`Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }; true`);
       await choose('create-database', files.fresh, files.fresh);
       await theme('system');
       assert.deepEqual(await evaluate('window.inventory.getAppearance()'), {

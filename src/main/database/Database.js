@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 import { CatalogError } from '../../shared/catalogError.js';
 import { APPLICATION_ID, migrate } from './migrate.js';
 
+const SQLITE_BUSY_TIMEOUT_MS = 5000;
+
 function existingDatabaseUri(filePath) {
   // Reject empty or unrelated files before SQLite can create a journal or shared memory.
   if (!statSync(filePath).isFile()) throw new CatalogError('Выберите файл базы Inventory.');
@@ -41,7 +43,7 @@ export class Database {
     if (!existingOnly) mkdirSync(dirname(this.filePath), { recursive: true });
     const db = new DatabaseSync(existingOnly ? existingDatabaseUri(this.filePath) : this.filePath);
     try {
-      db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+      db.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}; PRAGMA foreign_keys = ON;`);
       migrate(db, existingOnly);
       db.exec('PRAGMA journal_mode = WAL');
       this.#connection = db;

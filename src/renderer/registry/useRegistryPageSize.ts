@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type TemplateRef } from 'vue';
 import { GROUP_SCROLL_PAGE_SIZE, MAX_PAGE_SIZE } from '../../shared/registryPaging.js';
 import type { useRegistryStore } from '../stores/registryStore';
+import { fittingPageSize } from './fittingPageSize.js';
 
 interface SectionPage { id: number; total: number; offset: number }
 
@@ -39,17 +40,7 @@ function measurePage(area: HTMLElement, cards: HTMLElement[], sections: SectionP
     const heights = Array.from(body.rows, row => row.getBoundingClientRect().bottom - top);
     return { heights, total, offset, pagerHeight };
   });
-  for (let size = maxSize; size >= 1; size--) {
-    let required = 0;
-    for (const { heights, total, offset, pagerHeight } of pages) {
-      const count = Math.max(1, Math.min(total - offset, size));
-      // Only extrapolate when growing into records that haven't been loaded yet.
-      required += count <= heights.length ? heights[count - 1] : heights[heights.length - 1] * count / heights.length;
-      if (offset > 0 || total > size) required += pagerHeight;
-    }
-    if (required <= available) return size;
-  }
-  return 0;
+  return fittingPageSize(pages, available, maxSize);
 }
 
 export function useRegistryPageSize(store: ReturnType<typeof useRegistryStore>, resultsArea: TemplateRef<HTMLElement>) {

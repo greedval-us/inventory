@@ -14,6 +14,12 @@ export function useRecordDraft(props: EditorProps, onSaved: (tableId: number) =>
     ]));
   }
   const values = ref<Values>(props.record ? { ...props.record.values } : emptyValues());
+  const hasDraft = computed(() => !props.record && table.value?.fields.some(field => {
+    const value = values.value[field.key];
+    if (Array.isArray(value)) return value.length > 0;
+    if (field.type === 'checkbox' && !field.required) return value === true;
+    return value != null && value !== '';
+  }));
   const busy = ref(false);
   const error = ref('');
   const activity = ref('');
@@ -48,9 +54,13 @@ export function useRecordDraft(props: EditorProps, onSaved: (tableId: number) =>
       if (!mounted) cleanup();
     }
   }
-  function changeTable() {
-    values.value = emptyValues();
-    return run(() => discard(), 'Не удалось сбросить временные вложения.');
+  function changeTable(id: number) {
+    if (props.record || id === selected.value) return;
+    return run(async () => {
+      if (staged.size) await discard();
+      selected.value = id;
+      values.value = emptyValues();
+    }, 'Не удалось сбросить временные вложения.');
   }
   function files(key: string) {
     const value = values.value[key];
@@ -58,6 +68,7 @@ export function useRecordDraft(props: EditorProps, onSaved: (tableId: number) =>
   }
   function pick(fieldKey: string) {
     const tableId = selected.value;
+    if (tableId === null) return;
     return run(async () => {
       const added: Attachment[] = await getDesktopApi().pickAttachments({ tableId, recordId, fieldKey });
       if (!added.length) return;
@@ -74,8 +85,10 @@ export function useRecordDraft(props: EditorProps, onSaved: (tableId: number) =>
     }, 'Не удалось убрать вложение.');
   }
   function download(fieldKey: string, id: string) {
+    const tableId = selected.value;
+    if (tableId === null) return;
     return run(async () => {
-      await getDesktopApi().saveAttachmentAs({ tableId: selected.value, recordId, fieldKey, id });
+      await getDesktopApi().saveAttachmentAs({ tableId, recordId, fieldKey, id });
     }, 'Не удалось скачать вложение.', 'Сохранение файла…');
   }
   function save() {
@@ -96,5 +109,5 @@ export function useRecordDraft(props: EditorProps, onSaved: (tableId: number) =>
       if (mounted) await onSaved(schema.id);
     }, 'Не удалось сохранить запись.');
   }
-  return { selected, table, values, busy, error, activity, changeTable, files, pick, remove, download, save };
+  return { selected, table, values, hasDraft, busy, error, activity, changeTable, files, pick, remove, download, save };
 }

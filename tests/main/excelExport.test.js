@@ -9,13 +9,17 @@ const sheet = { name: 'Акты', fields: [{ key: 'f_1', label: 'Номер', ty
 
 function fixture(showSaveDialog, sheets = [sheet]) {
   const parent = { isDestroyed: () => false };
-  const services = { catalog: { exportSheets: () => sheets }, info: { databasePath: null } };
+  const services = {
+    catalog: { exportSheetNames: () => sheets.map(item => item.name), exportSheets: () => sheets },
+    info: { databasePath: null }, databaseRevision: 0,
+  };
   return { parent, services, run: createExcelExport({ dialog: { showSaveDialog }, getWindow: () => parent, services }) };
 }
 
 test('отмена и закрытие окна прерывают экспорт, одновременно открывается один диалог', async () => {
   let answer;
-  const { run, parent } = fixture(() => new Promise(resolve => { answer = resolve; }));
+  const { run, parent, services } = fixture(() => new Promise(resolve => { answer = resolve; }));
+  services.catalog.exportSheets = () => assert.fail('Не загружать строки до подтверждения пути');
   const first = run({});
   await assert.rejects(run({}), /завершения/);
   answer({ canceled: true });
@@ -25,6 +29,15 @@ test('отмена и закрытие окна прерывают экспор�
   answer({ canceled: false, filePath: 'не создавать.xlsx' });
   assert.equal(await second, null);
   await assert.rejects(fixture(() => assert.fail('Не нужно выбирать файл без совпадений'), []).run({}), /нет записей/);
+});
+
+test('смена базы во время диалога отменяет выгрузку до загрузки строк', async () => {
+  const { run, services } = fixture(async () => {
+    services.databaseRevision++;
+    return { canceled: false, filePath: 'не создавать.xlsx' };
+  });
+  services.catalog.exportSheets = () => assert.fail('Нельзя читать записи другой базы');
+  assert.equal(await run({}), null);
 });
 
 test('ошибка выгрузки сохраняет прежний файл, очищает временный и позволяет повторить сохранение', async t => {

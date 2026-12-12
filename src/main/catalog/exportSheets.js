@@ -19,7 +19,7 @@ function selectedFields(table, keys) {
   });
 }
 
-export function exportSheets(db, input) {
+function exportSelection(db, input) {
   if (!input || !Array.isArray(input.sections) || !input.sections.length) {
     throw new CatalogError('Выберите хотя бы один раздел для экспорта.');
   }
@@ -32,7 +32,6 @@ export function exportSheets(db, input) {
   const { sql, params } = matchingRecords({ tableId, collectionId, query, field });
   const matchingIds = `SELECT id FROM (${sql}) WHERE table_id = ?`;
   const filtered = Boolean(query.trim() || field.trim());
-  const sorts = listTableSorts(db);
   const seen = new Set();
   const sheets = [];
   for (const selection of input.sections) {
@@ -43,8 +42,23 @@ export function exportSheets(db, input) {
     if (seen.has(table.id)) throw new CatalogError('Раздел выбран повторно.');
     seen.add(table.id);
     const fields = selectedFields(table, selection.fieldKeys);
-    const rows = orderedRows(db, table, matchingIds, [...params, table.id], { fields, sort: sorts[table.id] });
-    if (rows.length || !filtered) sheets.push({ name: table.name, fields, rows });
+    sheets.push({ table, fields });
   }
-  return sheets;
+  return { sheets, matchingIds, params, filtered };
+}
+
+// Check the selection before the save dialog without sorting or materializing records.
+export function exportSheetNames(db, input) {
+  const { sheets, matchingIds, params, filtered } = exportSelection(db, input);
+  const match = filtered && db.prepare(matchingIds + ' LIMIT 1');
+  return sheets.filter(({ table }) => !match || match.get(...params, table.id)).map(({ table }) => table.name);
+}
+
+export function exportSheets(db, input) {
+  const { sheets, matchingIds, params, filtered } = exportSelection(db, input);
+  const sorts = listTableSorts(db);
+  return sheets.flatMap(({ table, fields }) => {
+    const rows = orderedRows(db, table, matchingIds, [...params, table.id], { fields, sort: sorts[table.id] });
+    return rows.length || !filtered ? [{ name: table.name, fields, rows }] : [];
+  });
 }

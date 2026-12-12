@@ -4,19 +4,20 @@ import { CatalogError } from '../../shared/catalogError.js';
 import { formatCellValue } from '../../shared/catalogFields.js';
 import { prepareImportFields } from '../catalog/cellValues.js';
 import { excelValue, importCell, isEmpty } from './excelCell.js';
+import { sourceValues } from './sourceValues.js';
 
 const MAX_ISSUES = 100;
 const PREVIEW_ROWS = 5;
 const PREVIEW_LENGTH = 180;
 
-function rowValues(row) {
+function rowValues(row, originals) {
   const values = new Map();
   row.eachCell((cell, column) => {
     try {
-      if (cell.type === ExcelJS.ValueType.Merge && !isEmpty(excelValue(cell.master))) {
+      if (cell.type === ExcelJS.ValueType.Merge && !isEmpty(excelValue(cell.master, originals))) {
         throw new CatalogError('Разъедините ячейки и укажите значение каждого поля отдельно.');
       }
-      const raw = excelValue(cell);
+      const raw = excelValue(cell, originals);
       if (!isEmpty(raw)) values.set(column, raw);
     } catch (error) {
       if (!(error instanceof CatalogError)) throw error;
@@ -41,7 +42,7 @@ function headerText(raw) {
   return shortText(String(raw.error ?? raw));
 }
 
-function inspectSheet(sheet, hasHeader, fields, date1904) {
+function inspectSheet(sheet, hasHeader, fields, date1904, originals) {
   const result = { rows: [], rowCount: 0, issueCount: 0, issues: [], preview: [], sourceHeaders: hasHeader ? fields.map(() => '') : [] };
   const letters = fields.map((_, index) => sheet.getColumn(index + 1).letter);
   let width = 0;
@@ -54,7 +55,7 @@ function inspectSheet(sheet, hasHeader, fields, date1904) {
   }
 
   sheet.eachRow(row => {
-    const values = rowValues(row);
+    const values = rowValues(row, originals);
     if (!values.size) return;
     for (const column of values.keys()) {
       width = Math.max(width, column);
@@ -72,7 +73,7 @@ function inspectSheet(sheet, hasHeader, fields, date1904) {
       const raw = values.get(column);
       try {
         if (raw instanceof CatalogError) throw raw;
-        record[field.key] = importCell(field, raw, row.findCell(column), date1904);
+        record[field.key] = importCell(field, raw, row.findCell(column), date1904, originals);
       } catch (error) {
         if (!(error instanceof CatalogError)) throw error;
         issue(letters[index] + row.number, field.label, error.message);
@@ -102,8 +103,11 @@ function inspectSheet(sheet, hasHeader, fields, date1904) {
 
 export async function readImportBook(filePath) {
   const workbook = new ExcelJS.Workbook();
+  let originals;
   try {
-    await workbook.xlsx.load(await readFile(filePath));
+    const bytes = await readFile(filePath);
+    await workbook.xlsx.load(bytes);
+    originals = await sourceValues(bytes, workbook.worksheets);
   } catch (error) {
     if (['ENOENT', 'EACCES', 'EPERM', 'EBUSY'].includes(error.code)) {
       throw new CatalogError('Файл Excel недоступен. Проверьте путь и права на чтение.');
@@ -116,7 +120,7 @@ export async function readImportBook(filePath) {
     inspect(sheetName, hasHeader, fields) {
       const sheet = workbook.worksheets.find(item => item.name === sheetName);
       if (!sheet || typeof hasHeader !== 'boolean') throw new CatalogError('Выберите лист и укажите, есть ли заголовок в первой строке.');
-      return inspectSheet(sheet, hasHeader, prepareImportFields(fields), workbook.properties.date1904);
+      return inspectSheet(sheet, hasHeader, prepareImportFields(fields), workbook.properties.date1904, originals);
     },
   };
 }

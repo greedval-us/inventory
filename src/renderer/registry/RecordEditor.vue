@@ -11,11 +11,27 @@ const props = defineProps<{ tables: TableSchema[]; initialTable: number | null; 
 const emit = defineEmits<{ close: []; saved: [tableId: number] }>();
 const panel = ref<InstanceType<typeof ModalPanel>>();
 const preview = ref<{ fieldKey: string; id: string }>();
-const { selected, table, values, busy, error, activity, changeTable, files, pick, remove, download, save } =
+const pendingTable = ref<TableSchema>();
+const { selected, table, values, hasDraft, busy, error, activity, changeTable, files, pick, remove, download, save } =
   useRecordDraft(props, async tableId => {
     await panel.value?.finish();
     emit('saved', tableId);
   });
+
+function requestTable(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const next = props.tables.find(item => item.id === Number(select.value));
+  // Keep the old selection and field values until the user confirms the change.
+  select.value = String(selected.value ?? '');
+  if (!next || next.id === selected.value || busy.value || props.record) return;
+  if (hasDraft.value) pendingTable.value = next;
+  else changeTable(next.id);
+}
+function confirmTable() {
+  if (!pendingTable.value) return;
+  changeTable(pendingTable.value.id);
+  pendingTable.value = undefined;
+}
 </script>
 
 <template>
@@ -26,8 +42,8 @@ const { selected, table, values, busy, error, activity, changeTable, files, pick
         <fieldset :disabled="busy">
           <label class="control section-choice">
             Раздел
-            <select v-model="selected" name="tableId" required :disabled="!!record" :autofocus="!record" @change="changeTable">
-              <option :value="null" disabled>Выберите раздел</option>
+            <select :value="selected ?? ''" name="tableId" required :disabled="!!record" :autofocus="!record" @change="requestTable">
+              <option value="" disabled>Выберите раздел</option>
               <option v-for="t in tables" :key="t.id" :value="t.id">{{ t.name }}</option>
             </select>
           </label>
@@ -49,6 +65,16 @@ const { selected, table, values, busy, error, activity, changeTable, files, pick
         <button class="primary" data-action="save-record" :disabled="!table || busy">Сохранить</button>
       </footer>
     </form>
+  </ModalPanel>
+  <ModalPanel v-if="pendingTable" v-slot="{ cancel }" class="confirm-sheet" title="Сменить раздел?" :busy="false"
+    @close="pendingTable = undefined">
+    <div class="form-scroll confirm-message">
+      <p>При переходе в раздел «{{ pendingTable.name }}» введённые значения и вложения этой записи будут сброшены.</p>
+    </div>
+    <footer class="sheet-actions">
+      <button type="button" class="secondary" autofocus data-action="cancel-change-section" @click="cancel">Отмена</button>
+      <button type="button" class="danger" data-action="confirm-change-section" @click="confirmTable">Сменить раздел</button>
+    </footer>
   </ModalPanel>
   <PhotoPreviewDialog v-if="preview && selected !== null" :files="files(preview.fieldKey)" :initial-id="preview.id"
     :table-id="selected" :record-id="record?.id ?? null" :field-key="preview.fieldKey" @close="preview = undefined" />

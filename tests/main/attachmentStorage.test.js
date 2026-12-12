@@ -349,7 +349,7 @@ test('выбор папки, возврат к стандартной и пер�
   assert.equal(moved.custom, true);
   app.catalog.saveRecord({ id, tableId: owner.tableId, values: { f_1: [first, second] } });
   const previous = app.info.databasePath;
-  const movedDb = app.relocateDatabase(folder('Другой диск')).databasePath;
+  const movedDb = (await app.relocateDatabase(folder('Другой диск'))).databasePath;
   const fork = app.attachments.location();
   assert.equal(dirname(fork.folder), custom);
   assert.notEqual(moved.folder, fork.folder);
@@ -361,7 +361,7 @@ test('выбор папки, возврат к стандартной и пер�
   }
   const reset = await app.attachments.setFolder(null);
   assert.equal(reset.custom, false);
-  const defaultCopy = app.relocateDatabase(folder('Локальная база')).databasePath;
+  const defaultCopy = (await app.relocateDatabase(folder('Локальная база'))).databasePath;
   assert.equal(dirname(dirname(app.attachments.location().folder)), dirname(defaultCopy));
   await app.attachments.download(first.id, join(root, 'копия'));
   assert.equal(readFileSync(join(root, 'копия'), 'utf8'), 'содержимое');
@@ -578,6 +578,29 @@ test('очистка подтверждает одной пачкой успеш
   assert.deepEqual(acknowledge.mock.calls[1].arguments[0], [locked.id]);
   assert.deepEqual(app.catalog.listRemovedAttachmentIds(), []);
   assert.ok(!existsSync(path));
+});
+
+test('перенос базы копирует файлы до переключения и отменяется при изменении вложений', async t => {
+  const { root, start, folder } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const path = join(root, 'скан.png');
+  writeFileSync(path, 'image');
+  const files = await app.attachments.stage(owner, [path]);
+  const record = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: files } });
+  const source = app.info.databasePath;
+  const destination = folder('Копия');
+  const transfer = app.relocateDatabase(destination);
+  assert.equal(app.info.databasePath, source);
+  assert.throws(() => app.createDatabase(join(root, 'other.sqlite')), CatalogError);
+  await assert.rejects(app.attachments.stage(owner, [path]), CatalogError);
+  app.catalog.deleteRecord(record);
+  await assert.rejects(transfer, CatalogError);
+  assert.equal(app.info.databasePath, source);
+  assert.equal(app.databaseRevision, 0);
+  assert.deepEqual(readdirSync(destination), []);
+  await app.relocateDatabase(destination);
+  assert.equal(app.databaseRevision, 1);
 });
 
 test('перенос обрабатывает изменение вложений во время фонового копирования', async t => {

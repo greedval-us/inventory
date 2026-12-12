@@ -35,6 +35,9 @@ test('экспорт использует схемы, сортировки и ф
     { tableId: empty.id, fieldKeys: ['f_1'] },
   ];
   const [documents, drives, blank] = catalog.exportSheets({ ...all, sections });
+  assert.deepEqual(catalog.exportSheetNames({ ...all, sections }), [docs.name, disks.name, empty.name]);
+  assert.deepEqual(catalog.exportSheetNames({ ...all, sections, query: '245', field: 'НОМЕР' }), [docs.name]);
+  assert.deepEqual(catalog.exportSheetNames({ ...all, sections, query: 'нет совпадений' }), []);
   assert.deepEqual(documents, { name: docs.name, fields: [docs.fields[1]], rows: [{ ...doc, values: { f_2: '2026-01-31' } }] });
   assert.deepEqual(drives.fields.map(f => f.key), ['f_2', 'f_3']);
   assert.deepEqual(drives.rows.map(r => r.id), stored.map(r => r.id));
