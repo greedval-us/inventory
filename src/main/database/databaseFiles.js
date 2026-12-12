@@ -6,6 +6,18 @@ import {
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 
+export function defaultDatabasePath(folder) {
+  return join(folder, 'inventory.sqlite');
+}
+
+export function databaseLocationPath(userData) {
+  return join(userData, 'database-location.json');
+}
+
+export function databaseSidecars(path) {
+  return ['-wal', '-shm', '-journal'].map(suffix => path + suffix);
+}
+
 export function absolutePath(value) {
   if (typeof value !== 'string' || !isAbsolute(value) || value.includes('\0')) {
     throw new CatalogError('Выберите полный путь на диске.');
@@ -30,7 +42,7 @@ export function sameFile(first, second) {
 }
 
 function hasSidecars(target) {
-  return ['-wal', '-shm', '-journal'].some(suffix => lstatSync(target + suffix, { throwIfNoEntry: false }));
+  return databaseSidecars(target).some(path => lstatSync(path, { throwIfNoEntry: false }));
 }
 
 function targetOccupied() {

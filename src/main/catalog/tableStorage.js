@@ -1,17 +1,11 @@
 import { recordSearch } from './cellValues.js';
 import { copyConvertedRows } from './fieldConversion.js';
-import { positiveId } from './schema.js';
+import { physicalName, SQL_TYPES } from '../database/recordSchema.js';
 import { rowsForUpdate } from './storedRows.js';
 import { CatalogError } from '../../shared/catalogError.js';
 import { updateAttachmentFields } from './attachments.js';
 
-const SQL_TYPES = {
-  text: 'TEXT', date: 'TEXT', datetime: 'TEXT', month: 'TEXT', select: 'TEXT', number: 'REAL', checkbox: 'INTEGER', color: 'TEXT',
-};
-
-export function physicalName(id) {
-  return `inventory_${positiveId(id)}`;
-}
+export { physicalName };
 
 export function createRecordTable(db, name, fields) {
   const columns = ['id INTEGER PRIMARY KEY REFERENCES catalog_records(id) ON DELETE CASCADE'];

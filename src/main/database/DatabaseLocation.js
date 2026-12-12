@@ -3,7 +3,7 @@ import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, rea
 import { basename, dirname, join } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { Database } from './Database.js';
-import { absolutePath, sameFile, snapshotDatabase } from './databaseFiles.js';
+import { absolutePath, databaseLocationPath, defaultDatabasePath, sameFile, snapshotDatabase } from './databaseFiles.js';
 
 function locationError(error, message) {
   return error instanceof CatalogError ? error : new CatalogError(message);
@@ -33,14 +33,14 @@ export class DatabaseLocation {
   #explicit = false;
 
   constructor(userData) {
-    this.#settingsPath = join(userData, 'database-location.json');
+    this.#settingsPath = databaseLocationPath(userData);
     try {
       const settings = JSON.parse(readFileSync(this.#settingsPath, 'utf8'));
       this.#database = new Database(absolutePath(settings.databasePath), true);
       this.#explicit = true;
     } catch (error) {
       if (error.code === 'ENOENT' && !lstatSync(this.#settingsPath, { throwIfNoEntry: false })) {
-        this.#database = new Database(join(userData, 'data', 'inventory.sqlite'));
+        this.#database = new Database(defaultDatabasePath(join(userData, 'data')));
       }
       // A damaged or inaccessible setting must not cause the app to create a new, empty database.
     }
@@ -78,7 +78,7 @@ export class DatabaseLocation {
 
   relocate(folder, prepare) {
     try {
-      const target = join(realpathSync.native(absolutePath(folder)), 'inventory.sqlite');
+      const target = defaultDatabasePath(realpathSync.native(absolutePath(folder)));
       const connection = this.open();
       if (sameFile(this.filePath, target)) return;
       const discard = snapshotDatabase(connection, target);

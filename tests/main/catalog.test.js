@@ -408,6 +408,10 @@ test('миграция порядка сохраняет прежний поря
     INSERT INTO catalog_collections(id, name, name_key) VALUES (12, 'Б', 'б'), (3, 'А', 'а');
     INSERT INTO catalog_tables(id, name, name_key, fields, collection_id) VALUES
       (28, 'В', 'в', '[]', 3), (4, 'А', 'а', '[]', 3), (10, 'Б', 'б', '[]', NULL);
+    UPDATE catalog_tables SET fields = '[{"key":"f_1","type":"text","label":"Код"}]', last_field_id = 1;
+    CREATE TABLE inventory_28 (id INTEGER PRIMARY KEY REFERENCES catalog_records(id) ON DELETE CASCADE, f_1 TEXT) STRICT;
+    CREATE TABLE inventory_4 (id INTEGER PRIMARY KEY REFERENCES catalog_records(id) ON DELETE CASCADE, f_1 TEXT) STRICT;
+    CREATE TABLE inventory_10 (id INTEGER PRIMARY KEY REFERENCES catalog_records(id) ON DELETE CASCADE, f_1 TEXT) STRICT;
     UPDATE catalog_table_sequence SET last_id = 28;
   `);
   previous.close();

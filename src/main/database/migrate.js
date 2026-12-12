@@ -1,4 +1,5 @@
 import { migrations } from './migrations.js';
+import { checkRecordTables } from './recordSchema.js';
 
 export const APPLICATION_ID = 0x494e5654; // INVT
 
@@ -19,14 +20,15 @@ function checkExistingSchema(db) {
   db.prepare('SELECT table_id, field_key, width FROM catalog_column_widths');
   db.prepare('SELECT id, record_id, field_key, position, name, size FROM catalog_attachments');
   db.prepare('SELECT id, storage FROM removed_attachments');
+  checkRecordTables(db);
 }
 
-function hasCurrentSchema(db, existingOnly) {
+function hasCurrentSchema(db) {
   db.exec('BEGIN');
   try {
     const { appId, version } = readHeader(db);
     if (appId !== APPLICATION_ID || version !== migrations.length) return false;
-    if (existingOnly) checkExistingSchema(db);
+    checkExistingSchema(db);
     return true;
   } finally {
     db.exec('ROLLBACK');
@@ -34,7 +36,7 @@ function hasCurrentSchema(db, existingOnly) {
 }
 
 export function migrate(db, existingOnly = false) {
-  if (hasCurrentSchema(db, existingOnly)) return;
+  if (hasCurrentSchema(db)) return;
   // Another connection may have migrated the database since the read transaction ended.
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -53,7 +55,7 @@ export function migrate(db, existingOnly = false) {
       db.exec(migrations[index]);
       db.exec(`PRAGMA user_version = ${index + 1}`);
     }
-    if (existingOnly) checkExistingSchema(db);
+    checkExistingSchema(db);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

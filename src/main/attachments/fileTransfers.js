@@ -3,7 +3,7 @@ import { chmodSync, closeSync, constants, copyFileSync, fsyncSync, lstatSync, op
 import { chmod, copyFile, open, rename } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
-import { absolutePath, sameFile } from '../database/databaseFiles.js';
+import { absolutePath, databaseLocationPath, databaseSidecars, sameFile } from '../database/databaseFiles.js';
 import { draftPath, insideManagedFolder, objectPath, prepareCopy, removeFile } from './storageFiles.js';
 import { quietly } from './cleanup.js';
 import { isValidWindowsName } from './fileNames.js';
@@ -60,8 +60,7 @@ function destination(path, databasePath, profile) {
   const dir = realpathSync.native(dirname(target));
   const name = basename(target);
   const result = join(dir, name);
-  const protectedFiles = [databasePath, databasePath + '-wal', databasePath + '-shm', databasePath + '-journal',
-    join(profile, 'database-location.json')];
+  const protectedFiles = [databasePath, ...databaseSidecars(databasePath), databaseLocationPath(profile)];
   const existing = lstatSync(result, { throwIfNoEntry: false });
   const invalidName = process.platform === 'win32' && !isValidWindowsName(name);
   if (!name || invalidName || insideManagedFolder(dir) || (existing && !existing.isFile()) || protectedFiles.some(file =>
