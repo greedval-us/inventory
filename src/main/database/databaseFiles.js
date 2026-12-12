@@ -49,8 +49,12 @@ function targetOccupied() {
   return new CatalogError('По выбранному пути уже есть файл или служебные файлы SQLite. Выберите другое имя или папку либо откройте существующую базу.');
 }
 
-export function snapshotDatabase(connection, target) {
+export function assertTargetAvailable(target) {
   if (lstatSync(target, { throwIfNoEntry: false }) || hasSidecars(target)) throw targetOccupied();
+}
+
+export function snapshotDatabase(connection, target) {
+  assertTargetAvailable(target);
   const temp = join(dirname(target), '.inventory-' + randomUUID() + '.tmp');
   const fd = openSync(temp, 'wx', 0o600);
   let copied = false;

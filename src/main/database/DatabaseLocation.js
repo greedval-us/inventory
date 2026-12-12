@@ -3,7 +3,7 @@ import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, rea
 import { basename, dirname, join } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { Database } from './Database.js';
-import { absolutePath, databaseLocationPath, defaultDatabasePath, sameFile, snapshotDatabase } from './databaseFiles.js';
+import { absolutePath, assertTargetAvailable, databaseLocationPath, defaultDatabasePath, sameFile, snapshotDatabase } from './databaseFiles.js';
 
 function locationError(error, message) {
   return error instanceof CatalogError ? error : new CatalogError(message);
@@ -76,19 +76,20 @@ export class DatabaseLocation {
     }
   }
 
-  relocate(folder, prepare) {
+  async relocate(folder, stage) {
+    let transfer;
+    let discard;
     try {
       const target = defaultDatabasePath(realpathSync.native(absolutePath(folder)));
       const connection = this.open();
       if (sameFile(this.filePath, target)) return;
-      const discard = snapshotDatabase(connection, target);
-      try {
-        this.#switchTo(target, prepare);
-      } catch (error) {
-        discard();
-        throw error;
-      }
+      assertTargetAvailable(target);
+      transfer = await stage(target);
+      // Capture any changes made while staging. Validate the resulting snapshot before publication.
+      discard = snapshotDatabase(connection, target);
+      this.#switchTo(target, transfer.prepare);
     } catch (error) {
+      try { discard?.(); } finally { transfer?.rollback?.(); }
       throw locationError(error, 'Не удалось скопировать базу. Проверьте свободное место на диске и права на запись в папку.');
     }
   }

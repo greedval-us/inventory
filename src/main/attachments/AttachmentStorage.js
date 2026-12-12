@@ -58,9 +58,18 @@ export class AttachmentStorage {
     } catch (error) { throw report(error, 'Не удалось прочитать настройки папки вложений.'); }
   }
 
-  async setFolder(path) {
+  async duringMove(operation) {
     this.assertIdle();
     this.#moving = true;
+    try { return await operation(); }
+    finally { this.#moving = false; }
+  }
+
+  async setFolder(path) {
+    return this.duringMove(() => this.#changeFolder(path));
+  }
+
+  async #changeFolder(path) {
     try {
       const drafts = this.#drafts.all();
       const unchanged = () => !this.#closed && this.#drafts.unchanged(drafts);
@@ -74,7 +83,6 @@ export class AttachmentStorage {
       }
       return this.location();
     } catch (error) { throw report(error, 'Не удалось перенести вложения. Проверьте обе папки и права на запись.'); }
-    finally { this.#moving = false; }
   }
 
   async copyFiles(files, commit, errorMessage) {
@@ -160,6 +168,7 @@ export class AttachmentStorage {
   }
 
   async download(id, path) {
+    if (this.#moving) throw new CatalogError('Дождитесь переноса вложений.');
     this.#active++;
     try {
       const item = this.describe(id);

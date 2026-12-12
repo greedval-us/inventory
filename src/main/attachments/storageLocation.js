@@ -6,8 +6,43 @@ import { absolutePath, sameFile } from '../database/databaseFiles.js';
 import { copySnapshotStore, copyStore } from './fileTransfers.js';
 import { findStore, folderOf, insideManagedFolder, newState, readState, writeState } from './storageFiles.js';
 
-// VACUUM INTO preserves the original database. Fork its attachment namespace before switching
-// so deleting a file in the new copy cannot invalidate a reference in the original.
+function snapshotSource(previous, next, saved, allowMissing) {
+  const local = folderOf({ ...previous, parent: null }, next.databasePath);
+  const source = findStore(previous, [local, folderOf(previous)], saved, { checkOnCopy: !allowMissing });
+  if (!source && !allowMissing) {
+    throw new CatalogError('Папка вложений недоступна. Выберите папку с копией файлов в настройках.');
+  }
+  // An absolute custom path from another PC can be offline. Use the neighbouring backup instead.
+  if (source === local && previous.parent && !sameFile(local, folderOf(previous))) next.parent = null;
+  return source;
+}
+
+// Copy immutable blobs asynchronously before VACUUM INTO. No SQLite transaction is held during I/O.
+export async function stageRelocation(database, target) {
+  const previous = readState(database);
+  const saved = listAttachments(database.open());
+  const next = previous && newState(target, previous.parent);
+  let rollback;
+  if (saved.length) {
+    if (!previous) throw new CatalogError('Не заданы настройки папки вложений этой базы.');
+    const source = snapshotSource(previous, next, saved, false);
+    rollback = await copyStore(source, next, saved, []);
+  }
+  function prepare(selected) {
+    const db = selected.open();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (readState(selected)?.id !== previous?.id || !sameAttachments(saved, listAttachments(db))) {
+        throw new CatalogError('Вложения изменились во время копирования. Повторите перенос базы.');
+      }
+      if (next) writeState(selected, next);
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  return { prepare, rollback };
+}
+
+// Opening a manually copied database also needs an independent attachment namespace.
 export function prepareDatabase(selected, allowMissing = false) {
   let previous = readState(selected);
   if (!previous || sameFile(selected.filePath, previous.databasePath)) return;
@@ -21,14 +56,8 @@ export function prepareDatabase(selected, allowMissing = false) {
     next = newState(selected.filePath, previous.parent);
     const saved = listAttachments(db);
     if (saved.length) {
-      const local = folderOf({ ...previous, parent: null }, selected.filePath);
-      const source = findStore(previous, [local, folderOf(previous)], saved, { checkOnCopy: !allowMissing });
-      if (!source) {
-        if (allowMissing) { db.exec('COMMIT'); return; } // Settings can reconnect a copied attachment folder.
-        throw new CatalogError('Папка вложений недоступна. Выберите папку с копией файлов в настройках.');
-      }
-      // An absolute custom path from another PC can be offline. Use the neighbouring backup instead.
-      if (source === local && previous.parent && !sameFile(local, folderOf(previous))) next.parent = null;
+      const source = snapshotSource(previous, next, saved, allowMissing);
+      if (!source) { db.exec('COMMIT'); return; } // Settings can reconnect a copied attachment folder.
       rollback = copySnapshotStore(source, next, saved);
     }
     writeState(selected, next);

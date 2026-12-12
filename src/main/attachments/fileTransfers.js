@@ -39,7 +39,7 @@ export async function copyStore(source, state, saved, drafts) {
   } catch (error) { plan.rollback(); throw error; }
 }
 
-// Relocating an SQLite snapshot is synchronous. All bytes must be durable before its new path is published.
+// Opening an existing backup is synchronous. Finish copying its objects before publishing the path.
 export function copySnapshotStore(source, state, saved) {
   const plan = prepareCopy(source, state, saved, []);
   try {

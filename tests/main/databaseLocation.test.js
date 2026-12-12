@@ -33,7 +33,7 @@ function fixture(t) {
   return { userData, root, start, folder };
 }
 
-test('перенос копирует согласованный снимок с WAL, сохраняет путь и оставляет независимый оригинал', t => {
+test('перенос копирует согласованный снимок с WAL, сохраняет путь и оставляет независимый оригинал', async t => {
   const { start, folder } = fixture(t);
   const app = start();
   const source = app.info.databasePath;
@@ -46,8 +46,8 @@ test('перенос копирует согласованный снимок с
     const record = app.catalog.saveRecord({ tableId: table.id, values: { f_1: 'Марка 245' } });
     app.settings.setTheme('dark');
     assert.ok(existsSync(source + '-wal'));
-    assert.equal(app.relocateDatabase(destination).databasePath, target);
-    assert.deepEqual(app.relocateDatabase(destination), app.info);
+    assert.equal((await app.relocateDatabase(destination)).databasePath, target);
+    assert.deepEqual(await app.relocateDatabase(destination), app.info);
     assert.deepEqual(app.catalog.searchRecords({ query: '245' }).rows, [record]);
     assert.equal(app.settings.getTheme(), 'dark');
   } finally {
@@ -90,7 +90,7 @@ test('открывает актуальную базу, пока другое с
   }
 });
 
-test('избегает замены файлов, журналов и активной базы под другим именем', t => {
+test('избегает замены файлов, журналов и активной базы под другим именем', async t => {
   const { start, folder } = fixture(t);
   const app = start();
   app.settings.setTheme('dark');
@@ -99,19 +99,19 @@ test('избегает замены файлов, журналов и актив
     const destination = folder('collision' + suffix);
     const name = 'inventory.sqlite' + suffix;
     writeFileSync(join(destination, name), 'Существующие данные');
-    assert.throws(() => app.relocateDatabase(destination), CatalogError);
+    await assert.rejects(app.relocateDatabase(destination), CatalogError);
     assert.deepEqual(readdirSync(destination), [name]);
     assert.equal(readFileSync(join(destination, name), 'utf8'), 'Существующие данные');
     assert.equal(app.info.databasePath, source);
   }
   const alias = folder('alias');
   linkSync(source, join(alias, 'inventory.sqlite'));
-  assert.equal(app.relocateDatabase(alias).databasePath, source);
+  assert.equal((await app.relocateDatabase(alias)).databasePath, source);
   assert.equal(app.openDatabase(join(alias, 'inventory.sqlite')).databasePath, source);
   assert.equal(app.settings.getTheme(), 'dark');
 });
 
-test('при переносе не заменяет оборванную ссылку в папке назначения', t => {
+test('при переносе не заменяет оборванную ссылку в папке назначения', async t => {
   const { start, folder } = fixture(t);
   const app = start();
   const links = folder('links');
@@ -124,7 +124,7 @@ test('при переносе не заменяет оборванную ссы�
     throw error;
   }
   rmSync(detached, { recursive: true });
-  assert.throws(() => app.relocateDatabase(links), CatalogError);
+  await assert.rejects(app.relocateDatabase(links), CatalogError);
   assert.ok(lstatSync(dangling).isSymbolicLink());
   assert.equal(existsSync(detached), false);
 });
@@ -155,13 +155,13 @@ test('явное открытие отклоняет пустые, чужие и
   assert.equal(readFileSync(defaultFile).length, 0);
 });
 
-test('после отключения диска открывает приложение для выбора базы и не создаёт потерянный файл', t => {
+test('после отключения диска открывает приложение для выбора базы и не создаёт потерянный файл', async t => {
   const { start, folder } = fixture(t);
   const app = start();
   const source = app.info.databasePath;
   app.settings.setTheme('dark');
   const destination = folder('disk');
-  const target = app.relocateDatabase(destination).databasePath;
+  const target = (await app.relocateDatabase(destination)).databasePath;
   app.close();
   renameSync(destination, destination + '-offline');
   const next = start();
@@ -173,7 +173,7 @@ test('после отключения диска открывает прилож
   assert.equal(next.settings.getTheme(), 'dark');
 });
 
-test('запоминает явный выбор исходного пути и отклоняет базу с повреждённой схемой', t => {
+test('запоминает явный выбор исходного пути и отклоняет базу с повреждённой схемой', async t => {
   const { start, folder } = fixture(t);
   const app = start();
   const source = app.info.databasePath;
@@ -185,7 +185,7 @@ test('запоминает явный выбор исходного пути и 
   assert.throws(() => next.settings.getTheme(), CatalogError);
   assert.equal(existsSync(source), false);
   renameSync(source + '.backup', source);
-  const target = next.relocateDatabase(folder('other')).databasePath;
+  const target = (await next.relocateDatabase(folder('other'))).databasePath;
   next.openDatabase(source);
   const damaged = new DatabaseSync(target);
   damaged.exec('DROP TABLE catalog_column_widths');
@@ -269,7 +269,7 @@ test('повреждение раздела старой базы откатыв
   assert.deepEqual(app.catalog.searchRecords().rows, [row]);
 });
 
-test('сбой записи выбранного пути отменяет переключение и позволяет повторить перенос', t => {
+test('сбой записи выбранного пути отменяет переключение и позволяет повторить перенос', async t => {
   const { start, folder, userData } = fixture(t);
   const app = start();
   const source = app.info.databasePath;
@@ -277,13 +277,13 @@ test('сбой записи выбранного пути отменяет пе�
   const config = join(userData, 'database-location.json');
   mkdirSync(config);
   const dest = folder('new-location');
-  assert.throws(() => app.relocateDatabase(dest), CatalogError);
+  await assert.rejects(app.relocateDatabase(dest), CatalogError);
   assert.equal(app.info.databasePath, source);
   assert.equal(app.settings.getTheme(), 'dark');
   assert.deepEqual(readdirSync(dest), []);
   assert.deepEqual(readdirSync(userData).sort(), ['data', 'database-location.json']);
   rmSync(config, { recursive: true });
-  assert.equal(app.relocateDatabase(dest).databasePath, join(dest, 'inventory.sqlite'));
+  assert.equal((await app.relocateDatabase(dest)).databasePath, join(dest, 'inventory.sqlite'));
   app.close();
   writeFileSync(config, '{broken');
   const damaged = start();
