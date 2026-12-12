@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 const storageKey = 'inventory-sidebar-width';
 const minWidth = 160;
 const maxWidth = 420;
+const minWorkspaceWidth = 500;
+const autoWidth = { min: 178, max: 214, viewportShare: 0.18 };
 
 function readPreference() {
   try {
@@ -17,8 +19,8 @@ export function useSidebarWidth(compact: MediaQueryList, onResize: (active: bool
   const preferred = ref(readPreference());
   const preview = ref<number>();
   const viewport = ref(window.innerWidth);
-  const limit = computed(() => Math.max(minWidth, Math.min(maxWidth, viewport.value - 500)));
-  const defaultWidth = computed(() => Math.max(178, Math.min(214, Math.round(viewport.value * 0.18))));
+  const limit = computed(() => Math.max(minWidth, Math.min(maxWidth, viewport.value - minWorkspaceWidth)));
+  const defaultWidth = computed(() => Math.max(autoWidth.min, Math.min(autoWidth.max, Math.round(viewport.value * autoWidth.viewportShare))));
   const width = computed(() => Math.min(preview.value ?? preferred.value ?? defaultWidth.value, limit.value));
   let drag: { handle: HTMLElement; id: number; x: number; width: number } | undefined;
 

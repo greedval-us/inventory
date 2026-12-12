@@ -11,10 +11,18 @@ const systemDark = ref(media.matches);
 const updateMode = () => { systemDark.value = media.matches; };
 onMounted(() => media.addEventListener('change', updateMode));
 onUnmounted(() => media.removeEventListener('change', updateMode));
-const dark = computed(() => theme.theme === 'dark' || (theme.theme === 'system' && systemDark.value));
+const defaults = computed(() => {
+  const dark = theme.theme === 'dark' || (theme.theme === 'system' && systemDark.value);
+  const mode = dark ? 'dark' : 'light';
+  const style = getComputedStyle(document.documentElement);
+  return {
+    primaryColor: style.getPropertyValue('--default-primary-' + mode).trim(),
+    secondaryColor: style.getPropertyValue('--default-secondary-' + mode).trim(),
+  };
+});
 const roles = [
-  { key: 'primaryColor', label: 'Основной цвет', detail: 'Кнопки, ссылки и выделение', light: '#075fc5', dark: '#83baff' },
-  { key: 'secondaryColor', label: 'Вспомогательный цвет', detail: 'Фон и боковая панель', light: '#edf0f6', dark: '#20232b' },
+  { key: 'primaryColor', label: 'Основной цвет', detail: 'Кнопки, ссылки и выделение' },
+  { key: 'secondaryColor', label: 'Вспомогательный цвет', detail: 'Фон и боковая панель' },
 ] as const;
 const palettes = [
   { label: 'Стандартная', primaryColor: null, secondaryColor: null },
@@ -34,8 +42,8 @@ function selected(palette: typeof palettes[number]) {
       <button v-for="palette in palettes" :key="palette.label" type="button" class="palette-button"
         :aria-pressed="selected(palette)" :data-palette="palette.label"
         @click="store.setAppearance({ primaryColor: palette.primaryColor, secondaryColor: palette.secondaryColor })">
-        <i aria-hidden="true" :style="{ '--swatch': palette.primaryColor ?? (dark ? roles[0].dark : roles[0].light),
-          '--swatch-secondary': palette.secondaryColor ?? (dark ? roles[1].dark : roles[1].light) }"></i>
+        <i aria-hidden="true" :style="{ '--swatch': palette.primaryColor ?? defaults.primaryColor,
+          '--swatch-secondary': palette.secondaryColor ?? defaults.secondaryColor }"></i>
         {{ palette.label }}
       </button>
     </div>
@@ -44,7 +52,7 @@ function selected(palette: typeof palettes[number]) {
         <span class="color-copy"><strong>{{ role.label }}</strong><small>{{ role.detail }}</small></span>
         <span class="color-well">
           <input type="color" :name="role.key" :aria-label="role.label"
-            :value="store.appearance[role.key] ?? (dark ? role.dark : role.light)"
+            :value="store.appearance[role.key] ?? defaults[role.key]"
             @change="store.setAppearance({ [role.key]: ($event.target as HTMLInputElement).value })" />
         </span>
       </label>
