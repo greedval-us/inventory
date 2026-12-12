@@ -34,8 +34,9 @@ export function useCatalogSchema() {
     if (move.id === move.anchorId) return;
     const ordered = [...list.value];
     const index = ordered.findIndex(item => item.id === move.id);
-    if (index < 0) return refreshTables(true);
-    const [item] = ordered.splice(index, 1);
+    const item = ordered[index];
+    if (!item) return refreshTables(true);
+    ordered.splice(index, 1);
     const anchor = ordered.findIndex(entry => entry.id === move.anchorId);
     if (anchor < 0) return refreshTables(true);
     ordered.splice(move.placement === 'before' ? anchor : anchor + 1, 0, item);

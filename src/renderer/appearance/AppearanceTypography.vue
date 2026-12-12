@@ -1,9 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Type } from 'lucide-vue-next';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
+import type { Appearance } from '../../shared/inventoryApi';
+import { useAppearanceStore } from '../stores/appearanceStore';
 import { FONT_LABELS, FONT_SIZES } from '../../shared/settings.js';
 
 const store = useAppearanceStore();
+const fontFamily = computed<Appearance['fontFamily']>({
+  get: () => store.appearance.fontFamily,
+  set: fontFamily => store.setAppearance({ fontFamily }),
+});
+const fontSize = computed<Appearance['fontSize']>({
+  get: () => store.appearance.fontSize,
+  set: fontSize => store.setAppearance({ fontSize }),
+});
 </script>
 
 <template>
@@ -12,15 +22,13 @@ const store = useAppearanceStore();
     <div class="type-controls">
       <label class="control type-row">
         <span>Шрифт</span>
-        <select name="fontFamily" :value="store.appearance.fontFamily"
-          @change="store.setAppearance({ fontFamily: ($event.target as HTMLSelectElement).value })">
+        <select v-model="fontFamily" name="fontFamily">
           <option v-for="(label, id) in FONT_LABELS" :key="id" :value="id">{{ label }}</option>
         </select>
       </label>
       <label class="control type-row">
         <span>Размер, px</span>
-        <select name="fontSize" :value="store.appearance.fontSize"
-          @change="store.setAppearance({ fontSize: Number(($event.target as HTMLSelectElement).value) })">
+        <select v-model="fontSize" name="fontSize">
           <option v-for="size in FONT_SIZES" :key="size" :value="size">{{ size }}</option>
         </select>
       </label>

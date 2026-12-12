@@ -1,22 +1,40 @@
 import { CatalogError } from '../../shared/catalogError.js';
 import { normalizeLabel } from '../../shared/catalogFields.js';
+import { dbNumber, dbString } from '../database/values.js';
 import { label, positiveId } from './schema.js';
 import { placeRelative } from './navigationOrder.js';
 
+/** @import { DatabaseSync } from 'node:sqlite' */
+/** @import { CatalogInput } from './types' */
+
+/** @param {DatabaseSync} db */
 export function listCollections(db) {
-  return db.prepare('SELECT id, name FROM catalog_collections ORDER BY position, id').all().map(({ id, name }) => ({ id, name }));
+  return db.prepare('SELECT id, name FROM catalog_collections ORDER BY position, id').all()
+    .map(({ id, name }) => ({ id: dbNumber(id), name: dbString(name) }));
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {number} id
+ */
 function collectionRow(db, id) {
   const row = db.prepare('SELECT id, name, position FROM catalog_collections WHERE id = ?').get(positiveId(id));
   if (!row) throw new CatalogError('Коллекция не найдена.');
-  return row;
+  return { id: dbNumber(row.id), name: dbString(row.name), position: dbNumber(row.position) };
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {number} id
+ */
 export function requireCollection(db, id) {
   return collectionRow(db, id).id;
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {CatalogInput<'moveCollection'>} input
+ */
 export function moveCollection(db, input) {
   const item = collectionRow(db, input?.id);
   const anchor = collectionRow(db, input.anchorId);
@@ -24,6 +42,10 @@ export function moveCollection(db, input) {
   return { id: item.id, name: item.name };
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {CatalogInput<'saveCollection'>} input
+ */
 export function saveCollection(db, input) {
   const name = label(input?.name, 'название коллекции');
   if (!Array.isArray(input.tableIds)) throw new CatalogError('Укажите разделы коллекции.');
@@ -47,6 +69,10 @@ export function saveCollection(db, input) {
   return { id, name };
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {CatalogInput<'deleteCollection'>} input
+ */
 export function deleteCollection(db, input) {
   const id = positiveId(input?.id);
   const result = db.prepare('DELETE FROM catalog_collections WHERE id = ?').run(id);

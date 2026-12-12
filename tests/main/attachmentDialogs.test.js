@@ -60,3 +60,21 @@ test('смена базы во время выбора пути отменяет
   finish({ canceled: false, filePaths: ['test-directory'] });
   assert.equal(await pick, null);
 });
+
+test('выбор файлов отменяется при повторном открытии той же базы в другом сеансе', async () => {
+  const window = { isDestroyed: () => false };
+  const services = {
+    info: { databasePath: 'first.sqlite' },
+    databaseRevision: 1,
+    catalog: { getFileField: () => ({ fileKind: 'document' }) },
+    attachments: { stage: () => assert.fail('Устаревший выбор не должен создавать вложения') },
+  };
+  const api = createAttachmentDialogs({
+    services, getWindow: () => window,
+    dialog: { async showOpenDialog() {
+      services.databaseRevision += 2;
+      return { canceled: false, filePaths: ['old.pdf'] };
+    } },
+  });
+  assert.deepEqual(await api.pick({ tableId: 1, fieldKey: 'f_1', recordId: null }), []);
+});

@@ -3,12 +3,16 @@ import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, rea
 import { basename, dirname, join } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { Database } from './Database.js';
-import { absolutePath, assertTargetAvailable, databaseLocationPath, defaultDatabasePath, sameFile, snapshotDatabase } from './databaseFiles.js';
+import { errorCode } from '../systemError.js';
+/** @import { DatabaseTransfer, SwitchOptions } from './types' */
+import { absolutePath, assertTargetAvailable, databaseLocationPath, defaultDatabasePath, sameFile, snapshotDatabase, withFileSnapshot } from './databaseFiles.js';
 
+/** @param {unknown} error @param {string} message */
 function locationError(error, message) {
   return error instanceof CatalogError ? error : new CatalogError(message);
 }
 
+/** @param {string} settingsPath @param {string} databasePath */
 function saveLocation(settingsPath, databasePath) {
   mkdirSync(dirname(settingsPath), { recursive: true });
   const temp = settingsPath + '.' + randomUUID() + '.tmp';
@@ -22,24 +26,30 @@ function saveLocation(settingsPath, databasePath) {
     }
     renameSync(temp, settingsPath);
   } catch (error) {
-    if (error.code !== 'EEXIST') rmSync(temp, { force: true });
+    if (errorCode(error) !== 'EEXIST') rmSync(temp, { force: true });
     throw new CatalogError('Не удалось сохранить выбранный путь в профиле приложения.');
   }
 }
 
 export class DatabaseLocation {
+  /** @type {Database | undefined} */
   #database;
   #settingsPath;
   #explicit = false;
+  #closed = false;
 
+  /** @param {string} userData */
   constructor(userData) {
     this.#settingsPath = databaseLocationPath(userData);
     try {
+      /** @type {unknown} */
       const settings = JSON.parse(readFileSync(this.#settingsPath, 'utf8'));
-      this.#database = new Database(absolutePath(settings.databasePath), true);
-      this.#explicit = true;
+      if (settings && typeof settings === 'object' && 'databasePath' in settings) {
+        this.#database = new Database(absolutePath(settings.databasePath), true);
+        this.#explicit = true;
+      }
     } catch (error) {
-      if (error.code === 'ENOENT' && !lstatSync(this.#settingsPath, { throwIfNoEntry: false })) {
+      if (errorCode(error) === 'ENOENT' && !lstatSync(this.#settingsPath, { throwIfNoEntry: false })) {
         this.#database = new Database(defaultDatabasePath(join(userData, 'data')));
       }
       // A damaged or inaccessible setting must not cause the app to create a new, empty database.
@@ -51,6 +61,7 @@ export class DatabaseLocation {
   }
 
   open() {
+    if (this.#closed) throw new CatalogError('Окно программы уже закрыто.');
     if (!this.#database) throw new CatalogError('Не удалось прочитать путь к базе. Выберите файл Inventory в настройках.');
     try {
       return this.#database.open();
@@ -59,50 +70,55 @@ export class DatabaseLocation {
     }
   }
 
-  openFile(filePath, prepare) {
+  /** @param {string} filePath @param {NonNullable<SwitchOptions['stage']>} stage */
+  async openFile(filePath, stage) {
+    if (this.#closed) throw new CatalogError('Окно программы уже закрыто.');
     try {
       const target = realpathSync.native(absolutePath(filePath));
-      if (sameFile(this.filePath, target)) {
+      if (this.#database && sameFile(this.#database.filePath, target)) {
         this.#database.open(true);
         if (!this.#explicit) {
-          saveLocation(this.#settingsPath, this.filePath);
+          saveLocation(this.#settingsPath, this.#database.filePath);
           this.#explicit = true;
         }
         return;
       }
-      this.#switchTo(target, prepare);
+      await this.#switchTo(target, { stage });
     } catch (error) {
       throw locationError(error, 'Не удалось открыть выбранный файл Inventory. Проверьте файл и права на запись.');
     }
   }
 
+  /** @param {string} folder @param {(target: string) => Promise<DatabaseTransfer>} stage */
   async relocate(folder, stage) {
+    /** @type {DatabaseTransfer | undefined} */
     let transfer;
-    let discard;
     try {
       const target = defaultDatabasePath(realpathSync.native(absolutePath(folder)));
-      const connection = this.open();
-      if (sameFile(this.filePath, target)) return;
+      this.open();
+      const source = absolutePath(this.filePath);
+      if (sameFile(source, target)) return;
       assertTargetAvailable(target);
       transfer = await stage(target);
       // Capture any changes made while staging. Validate the resulting snapshot before publication.
-      discard = snapshotDatabase(connection, target);
-      this.#switchTo(target, transfer.prepare);
+      const { prepare } = transfer;
+      await withFileSnapshot(source, target, () => this.#switchTo(target, { prepare }));
     } catch (error) {
-      try { discard?.(); } finally { transfer?.rollback?.(); }
+      transfer?.rollback?.();
       throw locationError(error, 'Не удалось скопировать базу. Проверьте свободное место на диске и права на запись в папку.');
     }
   }
 
-  createFile(filePath, prepare) {
+  /** @param {string} filePath */
+  async createFile(filePath) {
     const blank = new Database(':memory:');
     try {
       const path = absolutePath(filePath);
       const target = join(realpathSync.native(dirname(path)), basename(path));
       // Publish a migrated, empty database without reading or copying the active file.
-      const discard = snapshotDatabase(blank.open(), target);
+      const discard = await snapshotDatabase(blank.open(), target);
       try {
-        this.#switchTo(target, prepare);
+        await this.#switchTo(target);
       } catch (error) {
         discard();
         throw error;
@@ -114,17 +130,26 @@ export class DatabaseLocation {
     }
   }
 
-  #switchTo(target, prepare) {
+  /** @param {string} target @param {SwitchOptions} [options] */
+  async #switchTo(target, { stage, prepare } = {}) {
     if (sameFile(this.#settingsPath, target)) throw new CatalogError('Выберите файл базы Inventory.');
     const selected = new Database(target, true);
-    let rollback;
+    /** @type {DatabaseTransfer | undefined} */
+    let transfer;
+    /** @type {ReturnType<DatabaseTransfer['prepare']>} */
+    let undo;
     try {
       selected.open();
-      rollback = prepare?.(selected);
+      if (stage) transfer = await stage(selected);
+      if (this.#closed) throw new CatalogError('Окно программы уже закрыто.');
+      undo = (transfer?.prepare ?? prepare)?.(selected);
       this.#database?.close();
       saveLocation(this.#settingsPath, target);
     } catch (error) {
-      try { rollback?.(); } finally { selected.close(); }
+      try {
+        undo?.();
+        transfer?.rollback?.();
+      } finally { selected.close(); }
       throw error;
     }
     this.#database = selected;
@@ -132,6 +157,7 @@ export class DatabaseLocation {
   }
 
   close() {
+    this.#closed = true;
     this.#database?.close();
   }
 }

@@ -26,7 +26,11 @@ export function useColumnWidths(tables: Ref<TableSchema[]>) {
     for (const table of tables.value) {
       const saved = columnWidths.value[table.id];
       if (!saved) continue;
-      const fields = Object.fromEntries(table.fields.filter(f => saved[f.key] !== undefined).map(f => [f.key, saved[f.key]]));
+      const fields: TableWidths = {};
+      for (const { key } of table.fields) {
+        const width = saved[key];
+        if (width !== undefined) fields[key] = width;
+      }
       if (Object.keys(fields).length) kept[table.id] = fields;
     }
     columnWidths.value = kept;

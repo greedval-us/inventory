@@ -20,7 +20,7 @@
     "test": "node --test tests/main/*.test.js tests/shared/*.test.js",
     "test:performance": "node --expose-gc scripts/checkPerformance.mjs",
     "lint": "eslint src tests scripts *.js *.cjs",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.main.json",
     "check:files": "node scripts/checkRepositoryFiles.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "test:desktop": "npm run build && node scripts/checkDesktop.mjs",

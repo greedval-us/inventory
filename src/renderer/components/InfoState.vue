@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onBeforeMount } from 'vue';
-import { useInfoStore } from '../stores/infoStore.js';
+import type { AppInfo } from '../../shared/inventoryApi';
+import { useInfoStore } from '../stores/infoStore';
+
+defineSlots<{ default(props: { info: AppInfo }): unknown }>();
 const store = useInfoStore();
 onBeforeMount(store.load);
 </script>

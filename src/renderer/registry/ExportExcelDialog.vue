@@ -25,7 +25,7 @@ const error = ref('');
 const selectedTables = computed(() => tables.filter(table => selected.value[mode.value].includes(table.id)));
 const validation = computed(() => {
   if (!selectedTables.value.length) return 'Выберите хотя бы один раздел.';
-  const empty = selectedTables.value.find(table => !columns.value[table.id].length);
+  const empty = selectedTables.value.find(table => !columns.value[table.id]?.length);
   return empty ? 'Выберите хотя бы один столбец в разделе «' + empty.name + '».' : '';
 });
 
@@ -43,7 +43,8 @@ async function save() {
       return { tableId: table.id, fieldKeys: table.fields.filter(f => keys.has(f.key)).map(f => f.key) };
     });
     const result = await getDesktopApi().exportExcel({
-      tableId, collectionId, sections,
+      ...(tableId === null ? { tableId, collectionId } : { tableId, collectionId: null }),
+      sections,
       query: mode.value === 'filtered' ? query.value.trim() : '',
       field: mode.value === 'filtered' ? field.value : '',
     });
@@ -92,7 +93,8 @@ async function save() {
                 @click="selected[mode] = []">Снять выбор</button>
             </div>
             <div class="sheet-list">
-              <ExportSectionFields v-for="table in tables" :key="table.id" v-model="columns[table.id]"
+              <ExportSectionFields v-for="table in tables" :key="table.id"
+                :model-value="columns[table.id] ?? []" @update:model-value="columns[table.id] = $event"
                 :table="table" :single="tableId !== null" :selected="selected[mode].includes(table.id)" @toggle="toggleTable(table.id)" />
             </div>
           </fieldset>

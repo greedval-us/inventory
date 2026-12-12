@@ -1,16 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { RotateCcw } from 'lucide-vue-next';
 import AppearanceTheme from '../appearance/AppearanceTheme.vue';
 import AppearanceTypography from '../appearance/AppearanceTypography.vue';
 import AppearanceColors from '../appearance/AppearanceColors.vue';
 import DatabaseSettings from '../components/DatabaseSettings.vue';
-import { DEFAULT_APPEARANCE } from '../../shared/settings.js';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
+import { useAppearanceStore } from '../stores/appearanceStore';
 
 const appearance = useAppearanceStore();
-const customized = computed(() => Object.entries(DEFAULT_APPEARANCE).some(
-  ([key, value]) => appearance.appearance[key as keyof typeof DEFAULT_APPEARANCE] !== value));
 </script>
 
 <template>
@@ -18,7 +14,7 @@ const customized = computed(() => Object.entries(DEFAULT_APPEARANCE).some(
     <header class="settings-header">
       <h1>Настройки</h1>
       <button type="button" class="secondary" data-action="reset-appearance"
-        :disabled="!appearance.ready || !customized" @click="appearance.resetAppearance()">
+        :disabled="!appearance.ready || !appearance.customized" @click="appearance.resetAppearance()">
         <RotateCcw :size="14" aria-hidden="true" />Сбросить оформление
       </button>
     </header>

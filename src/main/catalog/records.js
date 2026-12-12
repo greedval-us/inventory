@@ -7,24 +7,38 @@ import { positiveId } from './schema.js';
 import { storedRows } from './storedRows.js';
 import { attachmentValues, saveAttachmentValues } from './attachments.js';
 import { prepareRecordCopy } from './copyTableData.js';
+/** @import { DatabaseSync, SQLInputValue } from 'node:sqlite' */
+/** @import { TableSchema, Values, RegistryRow } from '../../shared/catalogTypes' */
+/** @import { RecordId } from '../../shared/inventoryApi' */
+/** @import { CatalogInput, GetFileCopies, ImportRequest, Projection, RecordOptions, ResolveStaged, StoredRow } from './types' */
 
+/** @param {Projection} table @param {StoredRow} row @returns {RegistryRow} */
 export function readRecord(table, row) {
+  /** @type {Values} */
   const values = {};
   for (const field of table.fields) {
-    const value = row[field.key];
+    const value = row[field.key] ?? null;
     values[field.key] = field.type === 'checkbox' && value !== null ? Boolean(value) : value;
   }
   return { id: row.id, tableId: table.id, values };
 }
 
+/** @param {Projection} table */
 function fieldKeys(table) {
   return new Set(table.fields.map(field => field.key));
 }
 
+/** @param {Projection} table */
 function scalarKeys(table) {
   return table.fields.filter(field => field.type !== 'files').map(field => field.key);
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {TableSchema} table
+ * @param {Values} input
+ * @param {RecordOptions} options
+ */
 function recordValues(db, table, input, { allowed, id = null, previous, resolveStaged }) {
   const { fields } = table;
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -33,13 +47,16 @@ function recordValues(db, table, input, { allowed, id = null, previous, resolveS
   if (Object.keys(input).some(key => !allowed.has(key))) {
     throw new CatalogError('Запись содержит неизвестный столбец.');
   }
+  /** @type {Values} */
   const values = {};
+  /** @type {SQLInputValue[]} */
   const sql = [];
   for (const field of fields) {
     const raw = Object.hasOwn(input, field.key) ? input[field.key] : previous?.[field.key];
     if (field.type === 'files') {
       const owner = { tableId: table.id, recordId: id, fieldKey: field.key };
-      values[field.key] = attachmentValues(db, field, raw, previous?.[field.key], owner, resolveStaged);
+      const files = previous?.[field.key];
+      values[field.key] = attachmentValues(db, field, raw, Array.isArray(files) ? files : undefined, owner, resolveStaged);
       continue;
     }
     const value = cellValue(field, raw);
@@ -49,14 +66,31 @@ function recordValues(db, table, input, { allowed, id = null, previous, resolveS
   return { values, search: recordSearch(fields, values), sql };
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {TableSchema} table
+ * @param {number} id
+ * @param {Values} values
+ * @param {Values} [previous]
+ */
 function saveFiles(db, table, id, values, previous) {
   for (const field of table.fields) {
-    if (field.type === 'files' && (values[field.key].length || previous?.[field.key]?.length)) {
-      saveAttachmentValues(db, id, field.key, previous?.[field.key] ?? [], values[field.key]);
+    if (field.type !== 'files') continue;
+    const files = values[field.key];
+    const before = previous?.[field.key];
+    if (!Array.isArray(files) || (before !== undefined && !Array.isArray(before))) {
+      throw new CatalogError('Некорректный список вложений.');
     }
+    if (files.length || before?.length) saveAttachmentValues(db, id, field.key, before ?? [], files);
   }
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {TableSchema} table
+ * @param {ResolveStaged} [resolveStaged]
+ * @returns {(input: Values) => RegistryRow}
+ */
 function prepareRecordInsert(db, table, resolveStaged) {
   const columns = ['id', ...scalarKeys(table)];
   const physical = physicalName(table.id);
@@ -73,6 +107,7 @@ function prepareRecordInsert(db, table, resolveStaged) {
   };
 }
 
+/** @param {DatabaseSync} db @param {ImportRequest} request */
 export function importRecords(db, request) {
   const table = getTable(db, request?.tableId);
   if (!isDeepStrictEqual(table.fields, request.fields)) {
@@ -84,6 +119,12 @@ export function importRecords(db, request) {
   return { added: request.rows.length };
 }
 
+/**
+ * @param {DatabaseSync} db
+ * @param {CatalogInput<'saveRecord'>} request
+ * @param {ResolveStaged} [resolveStaged]
+ * @returns {RegistryRow}
+ */
 export function saveRecord(db, request, resolveStaged) {
   const table = getTable(db, request?.tableId);
   if (request.id == null) return prepareRecordInsert(db, table, resolveStaged)(request.values);
@@ -104,6 +145,7 @@ export function saveRecord(db, request, resolveStaged) {
   return { id, tableId: table.id, values: data.values };
 }
 
+/** @param {DatabaseSync} db @param {RecordId} request @param {GetFileCopies} [getFileCopies] */
 export function copyRecord(db, request, getFileCopies) {
   const table = getTable(db, request?.tableId);
   const id = positiveId(request.id);
@@ -111,6 +153,7 @@ export function copyRecord(db, request, getFileCopies) {
   return { id: copyRow(id), tableId: table.id };
 }
 
+/** @param {DatabaseSync} db @param {RecordId} request */
 export function deleteRecord(db, request) {
   const id = positiveId(request?.id);
   const tableId = positiveId(request.tableId);

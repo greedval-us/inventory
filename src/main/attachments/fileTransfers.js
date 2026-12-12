@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, constants, copyFileSync, fsyncSync, lstatSync, openSync, realpathSync, writeFileSync } from 'node:fs';
+import { constants, lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { chmod, copyFile, open, rename } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
@@ -7,7 +7,9 @@ import { absolutePath, databaseLocationPath, databaseSidecars, sameFile } from '
 import { draftPath, insideManagedFolder, objectPath, prepareCopy, removeFile } from './storageFiles.js';
 import { quietly } from './cleanup.js';
 import { isValidWindowsName } from './fileNames.js';
+import { errorCode } from '../systemError.js';
 
+/** @param {string} from @param {string} to */
 async function copyBlob(from, to) {
   await copyFile(from, to, constants.COPYFILE_EXCL);
   try {
@@ -17,6 +19,7 @@ async function copyBlob(from, to) {
   } catch (error) { removeFile(to); throw error; }
 }
 
+/** @param {string} from @param {string} folder @param {string} id */
 export async function copyDraftBlob(from, folder, id) {
   const marker = draftPath(folder, id);
   const to = objectPath(folder, id);
@@ -25,12 +28,18 @@ export async function copyDraftBlob(from, folder, id) {
   catch (error) {
     // Preserve the recovery marker if cleanup of our new blob failed (e.g. a Windows file lock).
     quietly(() => {
-      if (error.code === 'EEXIST' || !lstatSync(to, { throwIfNoEntry: false })) removeFile(marker);
+      if (errorCode(error) === 'EEXIST' || !lstatSync(to, { throwIfNoEntry: false })) removeFile(marker);
     });
     throw error;
   }
 }
 
+/**
+ * @param {string | undefined} source
+ * @param {import('./types').StorageState} state
+ * @param {readonly import('../../shared/catalogTypes').Attachment[]} saved
+ * @param {readonly import('./types').AttachmentDraft[]} drafts
+ */
 export async function copyStore(source, state, saved, drafts) {
   const plan = prepareCopy(source, state, saved, drafts);
   try {
@@ -39,22 +48,7 @@ export async function copyStore(source, state, saved, drafts) {
   } catch (error) { plan.rollback(); throw error; }
 }
 
-// Opening an existing backup is synchronous. Finish copying its objects before publishing the path.
-export function copySnapshotStore(source, state, saved) {
-  const plan = prepareCopy(source, state, saved, []);
-  try {
-    for (const [from, to] of plan.files) {
-      copyFileSync(from, to, constants.COPYFILE_EXCL);
-      try {
-        chmodSync(to, 0o600);
-        const fd = openSync(to, 'r+');
-        try { fsyncSync(fd); } finally { closeSync(fd); }
-      } catch (error) { removeFile(to); throw error; }
-    }
-    return plan.rollback;
-  } catch (error) { plan.rollback(); throw error; }
-}
-
+/** @param {string} path @param {string} databasePath @param {string} profile */
 function destination(path, databasePath, profile) {
   const target = absolutePath(path);
   const dir = realpathSync.native(dirname(target));
@@ -70,6 +64,7 @@ function destination(path, databasePath, profile) {
   return result;
 }
 
+/** @param {string} source @param {string} path @param {string} databasePath @param {string} profile */
 export async function downloadTo(source, path, databasePath, profile) {
   const target = destination(path, databasePath, profile);
   const temporary = join(dirname(target), '.inventory-' + randomUUID() + '.tmp');

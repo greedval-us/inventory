@@ -1,14 +1,29 @@
+/** @import { AttachmentDraft, StorageState } from './types' */
+/** @import { Attachment } from '../../shared/catalogTypes' */
+/** @import { DatabaseHandle, DatabaseTransfer } from '../database/types' */
 import { lstatSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { CatalogError } from '../../shared/catalogError.js';
 import { listAttachments } from '../catalog/attachments.js';
 import { absolutePath, sameFile } from '../database/databaseFiles.js';
-import { copySnapshotStore, copyStore } from './fileTransfers.js';
+import { copyStore } from './fileTransfers.js';
 import { findStore, folderOf, insideManagedFolder, newState, readState, writeState } from './storageFiles.js';
 
-function snapshotSource(previous, next, saved, allowMissing) {
+/** @param {DatabaseHandle} database */
+export function storageDatabasePath(database) {
+  if (!database.filePath) throw new CatalogError('Не удалось прочитать путь к базе.');
+  return database.filePath;
+}
+
+/**
+ * @param {StorageState} previous
+ * @param {StorageState} next
+ * @param {readonly Attachment[]} saved
+ * @param {boolean} allowMissing
+ */
+async function snapshotSource(previous, next, saved, allowMissing) {
   const local = folderOf({ ...previous, parent: null }, next.databasePath);
-  const source = findStore(previous, [local, folderOf(previous)], saved, { checkOnCopy: !allowMissing });
+  const source = await findStore(previous, [local, folderOf(previous)], saved, { checkOnCopy: !allowMissing });
   if (!source && !allowMissing) {
     throw new CatalogError('Папка вложений недоступна. Выберите папку с копией файлов в настройках.');
   }
@@ -17,17 +32,41 @@ function snapshotSource(previous, next, saved, allowMissing) {
   return source;
 }
 
-// Copy immutable blobs asynchronously before VACUUM INTO. No SQLite transaction is held during I/O.
-export async function stageRelocation(database, target) {
+// Stage immutable blobs for either a relocation or a manually copied database. No write lock
+// is held during file I/O. Verify the actual database again before committing the new namespace.
+/**
+ * @overload
+ * @param {DatabaseHandle} database
+ * @param {string} target
+ * @param {false} [allowMissing]
+ * @returns {Promise<DatabaseTransfer>}
+ */
+/**
+ * @overload
+ * @param {DatabaseHandle} database
+ * @param {string} target
+ * @param {true} allowMissing
+ * @returns {Promise<DatabaseTransfer | undefined>}
+ */
+/**
+ * @param {DatabaseHandle} database
+ * @param {string} target
+ * @param {boolean} [allowMissing]
+ * @returns {Promise<DatabaseTransfer | undefined>}
+ */
+export async function stageRelocation(database, target, allowMissing = false) {
   const previous = readState(database);
   const saved = listAttachments(database.open());
   const next = previous && newState(target, previous.parent);
+  /** @type {DatabaseTransfer['rollback']} */
   let rollback;
   if (saved.length) {
-    if (!previous) throw new CatalogError('Не заданы настройки папки вложений этой базы.');
-    const source = snapshotSource(previous, next, saved, false);
+    if (!previous || !next) throw new CatalogError('Не заданы настройки папки вложений этой базы.');
+    const source = await snapshotSource(previous, next, saved, allowMissing);
+    if (!source) return; // Settings can reconnect a copied attachment folder.
     rollback = await copyStore(source, next, saved, []);
   }
+  /** @param {DatabaseHandle} selected */
   function prepare(selected) {
     const db = selected.open();
     db.exec('BEGIN IMMEDIATE');
@@ -38,50 +77,33 @@ export async function stageRelocation(database, target) {
       if (next) writeState(selected, next);
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
+    return previous ? () => writeState(selected, previous) : undefined;
   }
   return { prepare, rollback };
 }
 
 // Opening a manually copied database also needs an independent attachment namespace.
-export function prepareDatabase(selected, allowMissing = false) {
-  let previous = readState(selected);
+/** @param {DatabaseHandle} selected */
+export function prepareDatabase(selected) {
+  const previous = readState(selected);
   if (!previous || sameFile(selected.filePath, previous.databasePath)) return;
-  const db = selected.open();
-  db.exec('BEGIN IMMEDIATE');
-  let next;
-  let rollback;
-  try {
-    previous = readState(selected);
-    if (sameFile(selected.filePath, previous.databasePath)) { db.exec('COMMIT'); return; }
-    next = newState(selected.filePath, previous.parent);
-    const saved = listAttachments(db);
-    if (saved.length) {
-      const source = snapshotSource(previous, next, saved, allowMissing);
-      if (!source) { db.exec('COMMIT'); return; } // Settings can reconnect a copied attachment folder.
-      rollback = copySnapshotStore(source, next, saved);
-    }
-    writeState(selected, next);
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    rollback?.();
-    throw error;
-  }
-  return () => { writeState(selected, previous); rollback?.(); };
+  return stageRelocation(selected, storageDatabasePath(selected), true);
 }
 
+/** @param {DatabaseHandle} database @returns {StorageState} */
 export function activeStorage(database, allowMissing = false) {
   let state = readState(database);
   if (!state) {
-    writeState(database, newState(database.filePath), true);
+    writeState(database, newState(storageDatabasePath(database)), true);
     state = readState(database);
-  } else if (!sameFile(state.databasePath, database.filePath)) {
-    prepareDatabase(database, allowMissing);
-    state = readState(database);
+    if (!state) throw new CatalogError('Не заданы настройки папки вложений этой базы.');
+  } else if (!allowMissing && !sameFile(state.databasePath, database.filePath)) {
+    throw new CatalogError('Папка вложений недоступна. Выберите папку с копией файлов в настройках.');
   }
   return state;
 }
 
+/** @param {readonly Attachment[]} original @param {readonly Attachment[]} current */
 function sameAttachments(original, current) {
   // Blob IDs are immutable. Moving attachments between rows does not change the bytes to copy.
   if (original.length !== current.length) return false;
@@ -89,6 +111,12 @@ function sameAttachments(original, current) {
   return current.every(file => wanted.has(file.id));
 }
 
+/**
+ * @param {DatabaseHandle} database
+ * @param {string | null} path
+ * @param {readonly AttachmentDraft[]} drafts
+ * @param {() => boolean} draftsUnchanged
+ */
 export async function changeFolder(database, path, drafts, draftsUnchanged) {
   const state = readState(database) ?? activeStorage(database);
   let parent = path === null ? null : realpathSync.native(absolutePath(path));
@@ -104,13 +132,14 @@ export async function changeFolder(database, path, drafts, draftsUnchanged) {
     throw new CatalogError('Выберите обычную папку вне служебного каталога вложений.');
   }
   if (drafts.some(file => file.state.id !== state.id)) throw new CatalogError('Папка вложений уже изменилась. Закройте форму и повторите выбор.');
-  const next = newState(database.filePath, parent);
+  const next = newState(storageDatabasePath(database), parent);
+  /** @type {string | undefined} */
   let source;
   if (saved.length) {
     const newBase = dirname(folderOf(next));
     const backup = selectedStore ?? join(newBase, basename(folderOf(state)));
-    const local = folderOf({ ...state, parent: null }, database.filePath);
-    source = findStore(state, [backup, local, folderOf(state)], saved, { checkOnCopy: !unchanged });
+    const local = folderOf({ ...state, parent: null }, next.databasePath);
+    source = await findStore(state, [backup, local, folderOf(state)], saved, { checkOnCopy: !unchanged }) ?? undefined;
     if (!source) throw new CatalogError('Исходная папка вложений недоступна. Выберите папку с копией файлов этой базы.');
     if (unchanged && sameFile(source, folderOf(state))) return null;
   }

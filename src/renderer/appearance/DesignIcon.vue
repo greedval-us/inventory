@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { BookOpen, ChevronsDownUp, Copy, FileInput, FileSpreadsheet, Folder, Info, LayoutGrid, LibraryBig, Plus, Settings, Settings2 } from 'lucide-vue-next';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
+import { useAppearanceStore } from '../stores/appearanceStore';
 import { designGlyphs } from './designGlyphs';
 
 const standard = {
@@ -11,7 +11,7 @@ const standard = {
 const props = withDefaults(defineProps<{ name: keyof typeof standard; size?: number }>(), { size: 16 });
 const appearance = useAppearanceStore();
 const design = computed(() => appearance.appearance.designTheme);
-const glyphs = computed(() => designGlyphs[design.value as keyof typeof designGlyphs]);
+const glyphs = computed(() => design.value === 'standard' ? undefined : designGlyphs[design.value]);
 const glyph = computed(() => {
   const set = glyphs.value;
   if (!set) return '';

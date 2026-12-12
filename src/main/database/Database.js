@@ -7,7 +7,8 @@ import { APPLICATION_ID, migrate } from './migrate.js';
 
 const SQLITE_BUSY_TIMEOUT_MS = 5000;
 
-function existingDatabaseUri(filePath) {
+/** @param {string} filePath */
+export function existingDatabaseUri(filePath) {
   // Reject empty or unrelated files before SQLite can create a journal or shared memory.
   if (!statSync(filePath).isFile()) throw new CatalogError('Выберите файл базы Inventory.');
   const fd = openSync(filePath, 'r');
@@ -27,9 +28,11 @@ function existingDatabaseUri(filePath) {
 }
 
 export class Database {
+  /** @type {DatabaseSync | undefined} */
   #connection;
   #existingOnly;
 
+  /** @param {string} filePath */
   constructor(filePath, existingOnly = false) {
     this.filePath = filePath;
     this.#existingOnly = existingOnly;

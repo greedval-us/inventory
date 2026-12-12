@@ -5,6 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createApplicationServices } from '../../src/main/createApplicationServices.js';
 import { createPhotoProtocol } from '../../src/main/windows/photoProtocol.js';
@@ -57,7 +58,7 @@ test('копия одной записи получает независимые
   const source = app.catalog.saveRecord({ tableId, values: { f_1: photos, f_2: docs } });
   const [other] = await app.attachments.stage({ tableId, fieldKey: 'f_2' }, [pdf]);
   app.catalog.saveRecord({ tableId, values: { f_2: [other] } });
-  rmSync(join(app.attachments.location().folder, other.id + '.blob'));
+  rmSync(join((await app.attachments.location()).folder, other.id + '.blob'));
 
   const copy = await app.catalog.copyRecord({ tableId, id: source.id });
   app.catalog.deleteRecord({ tableId, id: source.id });
@@ -83,7 +84,7 @@ test('при недоступном вложении копия записи и 
   writeFileSync(path, 'фото');
   const photos = await app.attachments.stage(owner, [path, path]);
   const source = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: photos } });
-  const folder = app.attachments.location().folder;
+  const folder = (await app.attachments.location()).folder;
   rmSync(join(folder, photos[1].id + '.blob'));
   const before = readdirSync(folder).sort();
 
@@ -104,7 +105,7 @@ test('полная копия создаёт независимые файлы �
   }
   const original = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: photos } });
   const request = { sourceId: owner.tableId, name: 'Архив', includeRecords: true };
-  const storage = app.attachments.location().folder;
+  const storage = (await app.attachments.location()).folder;
   const missing = join(storage, photos[1].id + '.blob');
   renameSync(missing, missing + '.backup');
   const before = readdirSync(storage).sort();
@@ -143,7 +144,7 @@ test('изменение вложений во время полной копи�
   app.catalog.saveRecord({ tableId: owner.tableId, id: row.id, values: { f_1: [photo, added] } });
   await assert.rejects(copying, /Вложения раздела изменились/);
   assert.equal(app.catalog.listTables().length, 1);
-  assert.deepEqual(readdirSync(app.attachments.location().folder).sort(),
+  assert.deepEqual(readdirSync((await app.attachments.location()).folder).sort(),
     ['.inventory-storage.json', photo.id + '.blob', added.id + '.blob'].sort());
   const copy = await app.catalog.copyTableStructure(request);
   assert.equal(app.catalog.searchRecords({ tableId: copy.id }).rows[0].values.f_1.length, 2);
@@ -157,7 +158,7 @@ test('если Windows удерживает файл неудачной копи
   writeFileSync(path, 'данные');
   const [photo] = await app.attachments.stage(owner, [path]);
   app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [photo] } });
-  const storage = app.attachments.location().folder;
+  const storage = (await app.attachments.location()).folder;
   let locked;
   const unlink = fs.unlinkSync;
   try {
@@ -198,7 +199,7 @@ test('просмотр принадлежит фото-полю и записи,
   const protocol = createPhotoProtocol(app, () => window);
   const read = url => protocol.respond({ url, method: 'GET' });
   const draft = { ...owner, id: photo.id };
-  const draftUrl = protocol.preview(draft);
+  const draftUrl = await protocol.preview(draft);
   assert.match(draftUrl, /^inventory-photo:\/\/preview\/[0-9a-f-]{36}$/);
   const response = await read(draftUrl);
   assert.equal(response.statusCode, 200);
@@ -209,21 +210,21 @@ test('просмотр принадлежит фото-полю и записи,
   for (const invalid of [
     { ...draft, fieldKey: 'f_2' }, { ...draft, recordId: other.id },
     { ...files, id: download.id }, { ...draft, id: download.id },
-  ]) assert.throws(() => protocol.preview(invalid), CatalogError);
+  ]) await assert.rejects(protocol.preview(invalid), CatalogError);
   const stored = app.catalog.saveRecord({ tableId: table.id, values: { f_1: [photo], f_3: [download] } });
   assert.equal((await read(draftUrl)).statusCode, 404);
-  assert.throws(() => protocol.preview(draft), CatalogError);
+  await assert.rejects(protocol.preview(draft), CatalogError);
   const saved = { ...draft, recordId: stored.id };
-  const url = protocol.preview(saved);
-  assert.throws(() => protocol.preview({ ...saved, recordId: other.id }), CatalogError);
-  assert.throws(() => protocol.preview({ ...saved, fieldKey: 'f_2' }), CatalogError);
-  assert.throws(() => protocol.preview({ ...saved, fieldKey: 'f_3', id: download.id }), CatalogError);
+  const url = await protocol.preview(saved);
+  await assert.rejects(protocol.preview({ ...saved, recordId: other.id }), CatalogError);
+  await assert.rejects(protocol.preview({ ...saved, fieldKey: 'f_2' }), CatalogError);
+  await assert.rejects(protocol.preview({ ...saved, fieldKey: 'f_3', id: download.id }), CatalogError);
   const anotherTable = app.catalog.createTable({ name: 'Другой раздел', fields: [{ type: 'files', fileKind: 'image', label: 'Фото' }] });
-  assert.throws(() => protocol.preview({ ...saved, tableId: anotherTable.id }), CatalogError);
+  await assert.rejects(protocol.preview({ ...saved, tableId: anotherTable.id }), CatalogError);
   app.catalog.updateTable({ id: table.id, name: table.name, fields: table.fields.map(field =>
     field.key === 'f_1' ? { ...field, fileKind: 'any' } : field) });
   assert.equal((await read(url)).statusCode, 404);
-  assert.throws(() => protocol.preview(saved), CatalogError);
+  await assert.rejects(protocol.preview(saved), CatalogError);
   await app.attachments.download(photo.id, join(root, 'копия.png'));
   assert.deepEqual(readFileSync(join(root, 'копия.png')), readFileSync(path));
 });
@@ -235,15 +236,16 @@ test('ссылка просмотра ограничена окном, теку�
   let bytes;
   const services = {
     info: { databasePath: 'A.sqlite' },
-    attachments: { photoSource: () => ({ path, size: bytes.length }) },
+    databaseRevision: 0,
+    attachments: { prepareStorage: async () => {}, photoSource: () => ({ path, size: bytes.length }) },
   };
   const protocol = createPhotoProtocol(services, () => window);
   const get = (url, method = 'GET') => protocol.respond({ url, method });
   bytes = Buffer.from('GIF89a');
   writeFileSync(path, bytes);
-  const original = protocol.preview({});
+  const original = await protocol.preview({});
   const pending = get(original);
-  const active = protocol.preview({});
+  const active = await protocol.preview({});
   assert.equal((await pending).statusCode, 404);
   assert.equal((await get(original)).statusCode, 404);
   assert.equal((await get(active, 'POST')).statusCode, 404);
@@ -271,10 +273,14 @@ test('ссылка просмотра ограничена окном, теку�
     assert.equal((await get(active)).statusCode, 415);
   }
   services.info.databasePath = 'B.sqlite';
+  services.databaseRevision++;
   assert.equal((await get(active)).statusCode, 404);
   services.info.databasePath = 'A.sqlite';
-  window = { isDestroyed: () => false };
+  services.databaseRevision++;
   assert.equal((await get(active)).statusCode, 404);
+  const reopened = await protocol.preview({});
+  window = { isDestroyed: () => false };
+  assert.equal((await get(reopened)).statusCode, 404);
 });
 
 test('несколько одноимённых файлов сохраняются, скачиваются и удаляются независимо', async t => {
@@ -285,7 +291,7 @@ test('несколько одноимённых файлов сохраняют�
   const contents = [Buffer.from([0,1,0,128]), Buffer.from([255,29])];
   sources.forEach((file, i) => writeFileSync(file, contents[i]));
   const selected = await app.attachments.stage(owner, sources);
-  const directory = app.attachments.location();
+  const directory = await app.attachments.location();
   assert.equal(directory.custom, false);
   assert.equal(dirname(dirname(directory.folder)), dirname(app.info.databasePath));
   assert.deepEqual(selected.map(f => [f.name, f.size]), [['Фото.PNG', 4], ['Фото.PNG', 2]]);
@@ -321,7 +327,7 @@ test('отмена, частичная ошибка выбора и неудач
   writeFileSync(file, 'one');
   writeFileSync(invalid, 'two');
   await assert.rejects(app.attachments.stage(owner, [file, invalid]), CatalogError);
-  const { folder } = app.attachments.location();
+  const { folder } = await app.attachments.location();
   assert.deepEqual(readdirSync(folder), ['.inventory-storage.json']);
   const [item] = await app.attachments.stage(owner, [file]);
   assert.throws(() => app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [item], extra: 'ошибка' } }), CatalogError);
@@ -350,11 +356,11 @@ test('выбор папки, возврат к стандартной и пер�
   app.catalog.saveRecord({ id, tableId: owner.tableId, values: { f_1: [first, second] } });
   const previous = app.info.databasePath;
   const movedDb = (await app.relocateDatabase(folder('Другой диск'))).databasePath;
-  const fork = app.attachments.location();
+  const fork = await app.attachments.location();
   assert.equal(dirname(fork.folder), custom);
   assert.notEqual(moved.folder, fork.folder);
   app.catalog.deleteTable({ id: owner.tableId });
-  app.openDatabase(previous);
+  await app.openDatabase(previous);
   for (const file of [first, second]) {
     await app.attachments.download(file.id, join(root, 'скачано'));
     assert.equal(readFileSync(join(root, 'скачано'), 'utf8'), 'содержимое');
@@ -362,10 +368,10 @@ test('выбор папки, возврат к стандартной и пер�
   const reset = await app.attachments.setFolder(null);
   assert.equal(reset.custom, false);
   const defaultCopy = (await app.relocateDatabase(folder('Локальная база'))).databasePath;
-  assert.equal(dirname(dirname(app.attachments.location().folder)), dirname(defaultCopy));
+  assert.equal(dirname(dirname((await app.attachments.location()).folder)), dirname(defaultCopy));
   await app.attachments.download(first.id, join(root, 'копия'));
   assert.equal(readFileSync(join(root, 'копия'), 'utf8'), 'содержимое');
-  app.openDatabase(movedDb);
+  await app.openDatabase(movedDb);
   assert.throws(() => app.attachments.describe(first.id), CatalogError);
   assert.equal(readFileSync(join(custom, 'свой файл'), 'utf8'), 'пользователь');
 });
@@ -379,18 +385,82 @@ test('ручная копия базы получает собственную �
   const [file] = await app.attachments.stage(owner, [upload]);
   const record = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [file] } });
   const original = app.info.databasePath;
-  const originalStore = app.attachments.location();
+  const originalStore = await app.attachments.location();
   app.close();
   const copy = join(folder('Копия'), 'inventory-copy.sqlite');
   copyFileSync(original, copy);
   const next = start();
-  next.openDatabase(copy);
-  assert.notEqual(next.attachments.location().folder, originalStore.folder);
+  await next.openDatabase(copy);
+  assert.notEqual((await next.attachments.location()).folder, originalStore.folder);
   next.catalog.deleteRecord({ tableId: owner.tableId, id: record.id });
-  next.openDatabase(original);
+  await next.openDatabase(original);
   const result = join(root, 'сохранено.gif');
   await next.attachments.download(file.id, result);
   assert.equal(readFileSync(result, 'utf8'), 'GIF');
+});
+
+test('изменение ручной копии во время асинхронного переноса файлов отменяет переключение', async t => {
+  const { root, start, folder } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const image = join(root, 'снимок.png');
+  writeFileSync(image, 'исходное фото');
+  const files = await app.attachments.stage(owner, [image]);
+  app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: files } });
+  const original = app.info.databasePath;
+  app.close();
+  const directory = folder('Копия');
+  const copy = join(directory, 'архив.sqlite');
+  copyFileSync(original, copy);
+  const next = start();
+  const copyFile = fsPromises.copyFile;
+  const transfer = t.mock.method(fsPromises, 'copyFile', async (...args) => {
+    const writer = new DatabaseSync(copy);
+    try { writer.exec('DELETE FROM catalog_attachments'); }
+    finally { writer.close(); }
+    return copyFile(...args);
+  });
+  try {
+    syncBuiltinESMExports();
+    const opening = next.openDatabase(copy);
+    assert.equal(next.info.databasePath, original);
+    await assert.rejects(next.attachments.stage(owner, [image]), CatalogError);
+    await assert.rejects(opening, /Вложения изменились/);
+  } finally {
+    transfer.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(next.info.databasePath, original);
+  assert.equal(next.databaseRevision, 0);
+  assert.deepEqual(readdirSync(directory), [basename(copy)]);
+  assert.deepEqual(next.attachments.describe(files[0].id), files[0]);
+});
+
+test('после подмены базы при выключенной программе параллельные чтения создают одну независимую папку', async t => {
+  const { root, start, folder } = fixture(t);
+  const app = start();
+  const owner = setup(app);
+  const image = join(root, 'фото.png');
+  writeFileSync(image, 'изображение');
+  const files = await app.attachments.stage(owner, [image]);
+  app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: files } });
+  const source = app.info.databasePath;
+  const previous = await app.attachments.location();
+  const directory = folder('Новая база');
+  const target = join(directory, 'база.sqlite');
+  await app.createDatabase(target);
+  app.close();
+  copyFileSync(source, target);
+  const next = start();
+  const output = join(root, 'выгружено.png');
+  const [first, second] = await Promise.all([
+    next.attachments.location(), next.attachments.location(), next.attachments.download(files[0].id, output),
+  ]);
+  assert.deepEqual(first, second);
+  assert.notEqual(first.folder, previous.folder);
+  assert.deepEqual(readdirSync(join(directory, 'inventory-files')), [basename(first.folder)]);
+  assert.equal(readFileSync(output, 'utf8'), 'изображение');
+  assert.ok(existsSync(join(previous.folder, files[0].id + '.blob')));
 });
 
 test('восстанавливает вложения на новом компьютере из соседней папки или выбранной копии', async t => {
@@ -414,16 +484,16 @@ test('восстанавливает вложения на новом компь
   renameSync(database, database + '-offline');
   const restored = start();
   const recovered = join(root, 'результат.png');
-  restored.openDatabase(join(backup, 'база.db'));
+  await restored.openDatabase(join(backup, 'база.db'));
   assert.equal(restored.catalog.listTables().length, 1);
-  assert.equal(restored.attachments.location().custom, true);
+  assert.equal((await restored.attachments.location()).custom, true);
   await assert.rejects(restored.attachments.download(item.id, recovered), CatalogError);
   // The user can choose the copied private folder itself as well as its parent.
   await restored.attachments.setFolder(join(custom + '-копия', basename(previous.folder)));
   await restored.attachments.download(item.id, recovered);
   assert.equal(readFileSync(recovered, 'utf8'), 'image');
-  restored.openDatabase(join(localBackup, 'база.db'));
-  assert.equal(restored.attachments.location().custom, false);
+  await restored.openDatabase(join(localBackup, 'база.db'));
+  assert.equal((await restored.attachments.location()).custom, false);
   await restored.attachments.download(item.id, recovered);
   assert.equal(readFileSync(recovered, 'utf8'), 'image');
 });
@@ -436,7 +506,7 @@ test('целая резервная копия восстанавливает п
   writeFileSync(file, 'сохранено');
   const [photo] = await app.attachments.stage(owner, [file]);
   const row = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [photo] } });
-  const current = app.attachments.location();
+  const current = await app.attachments.location();
   const backup = copyStorage(current.folder, folder('Резервная копия'));
   const upload = join(root, 'новый.png');
   writeFileSync(upload, 'черновик');
@@ -448,14 +518,14 @@ test('целая резервная копия восстанавливает п
   const original = readFileSync(marker, 'utf8');
   writeFileSync(marker, JSON.stringify({ ...JSON.parse(original), databasePath: join(root, 'другая.sqlite') }));
   await assert.rejects(app.attachments.setFolder(backup), CatalogError);
-  assert.deepEqual(app.attachments.location(), current);
+  assert.deepEqual(await app.attachments.location(), current);
   assert.ok(existsSync(draftPath));
   writeFileSync(marker, original);
 
   renameSync(draftPath, draftPath + '.offline');
   await assert.rejects(app.attachments.setFolder(dirname(backup)), /новый\.png/);
   assert.deepEqual(readdirSync(dirname(backup)), [basename(backup)]);
-  assert.deepEqual(app.attachments.location(), current);
+  assert.deepEqual(await app.attachments.location(), current);
   renameSync(draftPath + '.offline', draftPath);
 
   const next = await app.attachments.setFolder(backup);
@@ -479,7 +549,7 @@ test('копию базы можно открыть для восстановл�
   writeFileSync(file, 'оригинал');
   const [photo] = await app.attachments.stage(owner, [file]);
   app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [photo] } });
-  const current = app.attachments.location().folder;
+  const current = (await app.attachments.location()).folder;
   const backup = copyStorage(current, folder('Отдельный архив'));
   const copy = join(folder('Копия базы'), 'база.db');
   const database = app.info.databasePath;
@@ -488,7 +558,7 @@ test('копию базы можно открыть для восстановл�
   rmSync(join(current, photo.id + '.blob'));
 
   const next = start();
-  next.openDatabase(copy);
+  await next.openDatabase(copy);
   await next.attachments.setFolder(dirname(backup));
   const target = join(root, 'результат.png');
   await next.attachments.download(photo.id, target);
@@ -503,17 +573,17 @@ test('сбой копирования оставляет прежнее хран
   writeFileSync(file, 'image');
   const [first, second] = await app.attachments.stage(owner, [file, file]);
   app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [first, second] } });
-  const source = app.attachments.location();
+  const source = await app.attachments.location();
   const missing = join(source.folder, second.id + '.blob');
   renameSync(missing, missing + '.backup');
   const destination = folder('Новая папка');
   writeFileSync(join(destination, 'чужой файл'), 'данные');
   await assert.rejects(app.attachments.setFolder(destination), CatalogError);
-  assert.deepEqual(app.attachments.location(), source);
+  assert.deepEqual(await app.attachments.location(), source);
   assert.deepEqual(readdirSync(destination), ['чужой файл']);
   renameSync(missing + '.backup', missing);
   await app.attachments.setFolder(destination);
-  assert.notEqual(app.attachments.location().folder, source.folder);
+  assert.notEqual((await app.attachments.location()).folder, source.folder);
 });
 
 test('отключённый диск можно сменить после удаления последнего файла, очистка повторяется при подключении', async t => {
@@ -535,11 +605,11 @@ test('отключённый диск можно сменить после уд�
   const another = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [newFile] } });
   app.catalog.deleteRecord({ tableId: owner.tableId, id: another.id });
   assert.deepEqual(app.catalog.listRemovedAttachmentIds(), [file.id]);
-  assert.equal(existsSync(join(app.attachments.location().folder, newFile.id + '.blob')), false);
+  assert.equal(existsSync(join((await app.attachments.location()).folder, newFile.id + '.blob')), false);
   renameSync(removable + '-offline', removable);
   assert.ok(existsSync(join(previous.folder, file.id + '.blob')));
-  app.attachments.location();
-  app.attachments.location();
+  await app.attachments.location();
+  await app.attachments.location();
   assert.deepEqual(app.catalog.listRemovedAttachmentIds(), []);
   assert.equal(existsSync(join(previous.folder, file.id + '.blob')), false);
 });
@@ -553,7 +623,7 @@ test('очистка подтверждает одной пачкой успеш
   const files = await app.attachments.stage(owner, [file, file, file]);
   const row = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: files } });
   const [first, locked, last] = files;
-  const path = join(app.attachments.location().folder, locked.id + '.blob');
+  const path = join((await app.attachments.location()).folder, locked.id + '.blob');
   const acknowledge = t.mock.method(app.attachments.catalog, 'forgetRemovedAttachments');
   const warning = t.mock.method(console, 'warn', () => {});
   const unlink = fs.unlinkSync;
@@ -573,11 +643,36 @@ test('очистка подтверждает одной пачкой успеш
   assert.ok(existsSync(path));
   assert.equal(acknowledge.mock.callCount(), 1);
   assert.deepEqual(new Set(acknowledge.mock.calls[0].arguments[0]), new Set([first.id, last.id]));
-  app.attachments.location();
+  await app.attachments.location();
   assert.equal(acknowledge.mock.callCount(), 2);
   assert.deepEqual(acknowledge.mock.calls[1].arguments[0], [locked.id]);
   assert.deepEqual(app.catalog.listRemovedAttachmentIds(), []);
   assert.ok(!existsSync(path));
+});
+
+test('чтение папки вложений не изменяет новую базу во время переноса', async t => {
+  const { start, folder } = fixture(t);
+  const app = start();
+  const destination = folder('Копия');
+  const before = app.attachments.location();
+  const transfer = app.relocateDatabase(destination);
+  const during = app.attachments.location();
+  await Promise.all([assert.rejects(before, /перенос/), assert.rejects(during, /перенос/), transfer]);
+  assert.equal(app.info.databasePath, join(destination, 'inventory.sqlite'));
+  assert.equal((await app.attachments.location()).custom, false);
+});
+
+test('отложенное чтение папки не открывает базу после закрытия приложения', async t => {
+  const { start } = fixture(t);
+  const app = start();
+  const reading = app.attachments.location();
+  app.close();
+  await assert.rejects(reading, /закрыто/);
+  assert.throws(() => app.settings.getTheme(), /закрыто/);
+  const db = new DatabaseSync(app.info.databasePath, { readOnly: true });
+  try {
+    assert.equal(db.prepare("SELECT value FROM app_settings WHERE key = 'attachmentStorage'").get(), undefined);
+  } finally { db.close(); }
 });
 
 test('перенос базы копирует файлы до переключения и отменяется при изменении вложений', async t => {
@@ -592,7 +687,7 @@ test('перенос базы копирует файлы до переключ�
   const destination = folder('Копия');
   const transfer = app.relocateDatabase(destination);
   assert.equal(app.info.databasePath, source);
-  assert.throws(() => app.createDatabase(join(root, 'other.sqlite')), CatalogError);
+  await assert.rejects(app.createDatabase(join(root, 'other.sqlite')), CatalogError);
   await assert.rejects(app.attachments.stage(owner, [path]), CatalogError);
   app.catalog.deleteRecord(record);
   await assert.rejects(transfer, CatalogError);
@@ -611,13 +706,13 @@ test('перенос обрабатывает изменение вложени�
   writeFileSync(image, 'image');
   const [file] = await app.attachments.stage(owner, [image]);
   const record = app.catalog.saveRecord({ tableId: owner.tableId, values: { f_1: [file] } });
-  const previous = app.attachments.location();
+  const previous = await app.attachments.location();
   const destination = folder('Другая папка');
   const change = app.attachments.setFolder(destination);
   app.catalog.deleteRecord({ tableId: owner.tableId, id: record.id });
   await assert.rejects(change, CatalogError);
-  assert.deepEqual(app.attachments.location(), previous);
+  assert.deepEqual(await app.attachments.location(), previous);
   assert.deepEqual(readdirSync(destination), []);
   await app.attachments.setFolder(destination);
-  assert.equal(dirname(app.attachments.location().folder), destination);
+  assert.equal(dirname((await app.attachments.location()).folder), destination);
 });

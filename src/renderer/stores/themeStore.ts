@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+import type { Theme } from '../../shared/inventoryApi';
 import { getDesktopApi } from '../infrastructure/desktopApi.js';
 import { DEFAULT_THEME } from '../../shared/settings.js';
 
 export const useThemeStore = defineStore('theme', () => {
-  const theme = ref(DEFAULT_THEME);
+  const theme = ref<Theme>(DEFAULT_THEME);
   const ready = ref(false);
   const saving = ref(false);
   const error = ref('');
@@ -20,7 +21,7 @@ export const useThemeStore = defineStore('theme', () => {
     }
   }
 
-  async function setTheme(value) {
+  async function setTheme(value: Theme) {
     if (!ready.value || saving.value || theme.value === value) return;
     const previous = theme.value;
     theme.value = value;

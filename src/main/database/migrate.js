@@ -1,15 +1,19 @@
 import { migrations } from './migrations.js';
 import { checkRecordTables } from './recordSchema.js';
+import { dbNumber } from './values.js';
+/** @import { DatabaseSync } from 'node:sqlite' */
 
 export const APPLICATION_ID = 0x494e5654; // INVT
 
+/** @param {DatabaseSync} db */
 function readHeader(db) {
   return {
-    appId: db.prepare('PRAGMA application_id').get().application_id,
-    version: db.prepare('PRAGMA user_version').get().user_version,
+    appId: dbNumber(db.prepare('PRAGMA application_id').get()?.application_id),
+    version: dbNumber(db.prepare('PRAGMA user_version').get()?.user_version),
   };
 }
 
+/** @param {DatabaseSync} db */
 function checkExistingSchema(db) {
   db.prepare('SELECT key, value FROM app_settings');
   db.prepare('SELECT id, name, name_key, description, fields, collection_id, last_field_id, position FROM catalog_tables');
@@ -23,6 +27,7 @@ function checkExistingSchema(db) {
   checkRecordTables(db);
 }
 
+/** @param {DatabaseSync} db */
 function hasCurrentSchema(db) {
   db.exec('BEGIN');
   try {
@@ -35,6 +40,7 @@ function hasCurrentSchema(db) {
   }
 }
 
+/** @param {DatabaseSync} db */
 export function migrate(db, existingOnly = false) {
   if (hasCurrentSchema(db)) return;
   // Another connection may have migrated the database since the read transaction ended.
@@ -51,8 +57,9 @@ export function migrate(db, existingOnly = false) {
     if (version < (existingOnly ? 1 : 0) || version > migrations.length) {
       throw new Error('Неподдерживаемая версия базы данных Inventory.');
     }
-    for (let index = version; index < migrations.length; index++) {
-      db.exec(migrations[index]);
+    for (const [index, migration] of migrations.entries()) {
+      if (index < version) continue;
+      db.exec(migration);
       db.exec(`PRAGMA user_version = ${index + 1}`);
     }
     checkExistingSchema(db);

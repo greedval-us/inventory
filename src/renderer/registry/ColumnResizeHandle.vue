@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH } from '../../shared/columnWidths.js';
 
-const props = defineProps<{ fieldKey: string; label: string; width?: number }>();
+const props = defineProps<{ fieldKey: string; label: string; width: number | undefined }>();
 const emit = defineEmits<{ preview: [width: number]; commit: [width: number]; cancel: [] }>();
 const handle = ref<HTMLElement>();
 const measured = ref<number>();

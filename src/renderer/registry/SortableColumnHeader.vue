@@ -5,7 +5,7 @@ import { nextColumnSort } from '../stores/useTableSorts';
 import type { ColumnSort, TableField } from './catalog';
 import ColumnResizeHandle from './ColumnResizeHandle.vue';
 
-const props = defineProps<{ field: TableField; sort?: ColumnSort; width?: number }>();
+const props = defineProps<{ field: TableField; sort: ColumnSort | undefined; width: number | undefined }>();
 const emit = defineEmits<{ change: []; preview: [width: number]; resize: [width: number]; cancel: [] }>();
 const direction = computed(() => props.sort?.key === props.field.key ? props.sort.direction : undefined);
 const indicators = {

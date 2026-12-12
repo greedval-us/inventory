@@ -1,5 +1,7 @@
 <script setup lang="ts">
-defineProps<{ design: string }>();
+import type { Appearance } from '../../shared/inventoryApi';
+
+defineProps<{ design: Appearance['designTheme'] }>();
 </script>
 
 <template>

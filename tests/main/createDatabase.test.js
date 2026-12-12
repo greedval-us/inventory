@@ -33,16 +33,16 @@ test('создаёт чистую базу и сохраняет независ�
   const files = await app.attachments.stage({ tableId: table.id, fieldKey: 'f_1' }, [source]);
   app.catalog.saveRecord({ tableId: table.id, values: { f_1: files } });
   app.settings.setTheme('dark');
-  const originalFolder = app.attachments.location().folder;
+  const originalFolder = (await app.attachments.location()).folder;
   const target = join(dirname(original), 'Новая база #45%.sqlite');
 
-  assert.equal(app.createDatabase(target).databasePath, target);
+  assert.equal((await app.createDatabase(target)).databasePath, target);
   assert.equal(app.databaseRevision, 1);
   assert.deepEqual(app.catalog.listTables(), []);
   assert.deepEqual(app.catalog.listCollections(), []);
   assert.equal(app.catalog.searchRecords().total, 0);
   assert.equal(app.settings.getTheme(), 'system');
-  assert.notEqual(app.attachments.location().folder, originalFolder);
+  assert.notEqual((await app.attachments.location()).folder, originalFolder);
   assert.throws(() => app.attachments.describe(files[0].id), CatalogError);
   const second = app.catalog.createTable({ name: 'Вторая база', fields: [{ label: 'Метка', type: 'text' }] });
   app.catalog.saveRecord({ tableId: second.id, values: { f_1: 'Только во второй' } });
@@ -52,32 +52,32 @@ test('создаёт чистую базу и сохраняет независ�
   const restarted = start();
   assert.equal(restarted.info.databasePath, target);
   assert.equal(restarted.catalog.searchRecords().rows[0].values.f_1, 'Только во второй');
-  restarted.openDatabase(original);
+  await restarted.openDatabase(original);
   assert.deepEqual(restarted.catalog.listTables().map(item => item.name), ['Первая база']);
   assert.equal(restarted.catalog.listCollections()[0].id, collection.id);
   assert.equal(restarted.settings.getTheme(), 'dark');
-  assert.equal(restarted.attachments.location().folder, originalFolder);
+  assert.equal((await restarted.attachments.location()).folder, originalFolder);
   const restored = join(root, 'restored.txt');
   await restarted.attachments.download(files[0].id, restored);
   assert.equal(readFileSync(restored, 'utf8'), 'Вложение первой базы');
-  restarted.openDatabase(target);
+  await restarted.openDatabase(target);
   assert.deepEqual(restarted.catalog.listTables().map(item => item.name), ['Вторая база']);
   assert.equal(restarted.settings.getTheme(), 'light');
   assert.equal(restarted.catalog.searchRecords().total, 1);
 });
 
-test('создание не заменяет существующие файлы и служебные журналы SQLite', t => {
+test('создание не заменяет существующие файлы и служебные журналы SQLite', async t => {
   const { root, start } = fixture(t);
   const app = start();
   app.settings.setTheme('dark');
   const original = app.info.databasePath;
-  assert.throws(() => app.createDatabase(original), CatalogError);
+  await assert.rejects(app.createDatabase(original), CatalogError);
   for (const suffix of ['', '-wal', '-shm', '-journal']) {
     const directory = join(root, 'collision' + suffix);
     mkdirSync(directory);
     const target = join(directory, 'another.sqlite');
     writeFileSync(target + suffix, 'Существующие данные');
-    assert.throws(() => app.createDatabase(target), CatalogError);
+    await assert.rejects(app.createDatabase(target), CatalogError);
     assert.equal(readFileSync(target + suffix, 'utf8'), 'Существующие данные');
     assert.deepEqual(readdirSync(directory), ['another.sqlite' + suffix]);
     assert.equal(app.info.databasePath, original);
@@ -86,7 +86,7 @@ test('создание не заменяет существующие файлы
   }
 });
 
-test('ошибка сохранения пути отменяет создание и оставляет текущую базу рабочей', t => {
+test('ошибка сохранения пути отменяет создание и оставляет текущую базу рабочей', async t => {
   const { root, userData, start } = fixture(t);
   const app = start();
   app.settings.setTheme('dark');
@@ -96,33 +96,33 @@ test('ошибка сохранения пути отменяет создани
   const directory = join(root, 'new');
   mkdirSync(directory);
   const target = join(directory, 'empty.sqlite');
-  assert.throws(() => app.createDatabase(target), CatalogError);
+  await assert.rejects(app.createDatabase(target), CatalogError);
   assert.deepEqual(readdirSync(directory), []);
   assert.equal(app.info.databasePath, original);
   assert.equal(app.databaseRevision, 0);
   assert.equal(app.settings.getTheme(), 'dark');
   rmSync(config, { recursive: true });
-  assert.equal(app.createDatabase(target).databasePath, target);
+  assert.equal((await app.createDatabase(target)).databasePath, target);
 });
 
-test('создаёт базу, даже если текущий файл недоступен или настройка пути повреждена', t => {
+test('создаёт базу, даже если текущий файл недоступен или настройка пути повреждена', async t => {
   const { root, userData, start } = fixture(t);
   const app = start();
   app.settings.setTheme('dark');
   const original = app.info.databasePath;
-  app.openDatabase(original);
+  await app.openDatabase(original);
   app.close();
   renameSync(original, original + '.backup');
   const missing = start();
   assert.throws(() => missing.catalog.listTables(), CatalogError);
   const target = join(root, 'available.sqlite');
-  missing.createDatabase(target);
+  await missing.createDatabase(target);
   assert.equal(existsSync(original), false);
   assert.deepEqual(missing.catalog.listTables(), []);
   missing.close();
   writeFileSync(join(userData, 'database-location.json'), '{broken');
   const damaged = start();
   assert.equal(damaged.info.databasePath, null);
-  damaged.createDatabase(join(root, 'recovered.sqlite'));
+  await damaged.createDatabase(join(root, 'recovered.sqlite'));
   assert.deepEqual(damaged.catalog.listTables(), []);
 });

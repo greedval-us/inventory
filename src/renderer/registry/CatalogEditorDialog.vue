@@ -10,7 +10,7 @@ const props = defineProps<{
   valid: boolean;
   save: () => Promise<Result>;
   validate?: () => void;
-  remove?: () => Promise<unknown>;
+  remove?: (() => Promise<unknown>) | undefined;
   deleteOnly?: boolean;
   removedFieldNames?: string[];
   removedOptions?: { field: string; labels: string[] }[];

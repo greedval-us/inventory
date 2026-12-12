@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { decodeWindowsPhoto } from './windowsPhoto.js';
 
 // Match the XML document element, rather than an SVG tag somewhere inside an HTML document.
+/** @param {Buffer} bytes */
 function hasSvgRoot(bytes) {
   const first = bytes.toString('hex', 0, 2);
   const encoding = first === 'fffe' || first === '3c00' ? 'utf-16le'
@@ -17,6 +18,7 @@ function hasSvgRoot(bytes) {
   return /^<svg(?=[\s/>])/.test(xml);
 }
 
+/** @param {Buffer} bytes */
 function containerFormat(bytes) {
   if (bytes.length < 16 || bytes.toString('latin1', 4, 8) !== 'ftyp') return;
   const boxSize = Math.min(bytes.readUInt32BE(0) || bytes.length, bytes.length);
@@ -26,8 +28,10 @@ function containerFormat(bytes) {
   if (brands.some(brand => ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1', 'crx '].includes(brand))) {
     return 'windows';
   }
+  return undefined;
 }
 
+/** @param {Buffer} bytes */
 function imageFormat(bytes) {
   const magic = bytes.toString('hex', 0, 8);
   if (magic === '89504e470d0a1a0a') return 'image/png';
@@ -40,6 +44,11 @@ function imageFormat(bytes) {
   return containerFormat(bytes) ?? (hasSvgRoot(bytes) ? 'image/svg+xml' : null);
 }
 
+/**
+ * @param {import('./types').PhotoSource} source
+ * @param {() => boolean} isCurrent
+ * @returns {Promise<import('./types').PhotoStream | null>}
+ */
 export async function openPhotoStream({ path, size }, isCurrent) {
   const handle = await open(path, 'r');
   let streaming = false;

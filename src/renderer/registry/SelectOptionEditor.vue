@@ -19,7 +19,8 @@ function appendOption() {
 function removeOption(index: number) {
   if (choices.value.length <= 1) return;
   choices.value.splice(index, 1);
-  focusOption(choices.value[Math.min(index, choices.value.length - 1)].id);
+  const next = choices.value[index] ?? choices.value.at(-1);
+  if (next) focusOption(next.id);
 }
 </script>
 

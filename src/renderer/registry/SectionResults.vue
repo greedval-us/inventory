@@ -35,7 +35,7 @@ function recordCount(total: number) {
     <button type="button" class="registry-link-button" @click="store.showAllSections()">Показать все разделы</button>
   </div>
   <nav v-if="pageSections && store.visibleSections.length > 1" class="section-pagination" aria-label="Переключение разделов">
-    <span aria-live="polite" aria-atomic="true">Раздел {{ sectionIndex + 1 }} из {{ store.visibleSections.length }} · {{ displayedSections[0].table.name }}</span>
+    <span aria-live="polite" aria-atomic="true">Раздел {{ sectionIndex + 1 }} из {{ store.visibleSections.length }} · {{ displayedSections[0]?.table.name }}</span>
     <div class="pager">
       <button type="button" class="icon-button" aria-label="Предыдущий раздел" title="Предыдущий раздел"
         aria-controls="section-results" :disabled="sectionIndex === 0"

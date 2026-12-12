@@ -7,9 +7,12 @@ import ModalPanel from './ModalPanel.vue';
 
 const props = defineProps<{ files: Attachment[]; initialId: string; tableId: number; recordId: number | null; fieldKey: string }>();
 const emit = defineEmits<{ close: [] }>();
-const index = ref(props.files.findIndex(file => file.id === props.initialId));
+const selectedId = ref(props.initialId);
+const index = computed(() => props.files.findIndex(file => file.id === selectedId.value));
 const current = computed(() => props.files[index.value]);
-const request = computed(() => ({ tableId: props.tableId, recordId: props.recordId, fieldKey: props.fieldKey, id: current.value.id }));
+const request = computed(() => current.value && ({
+  tableId: props.tableId, recordId: props.recordId, fieldKey: props.fieldKey, id: current.value.id,
+}));
 const src = ref('');
 const loading = ref(true);
 const previewError = ref('');
@@ -17,6 +20,10 @@ const saving = ref(false);
 const saveError = ref('');
 
 watch(request, async (input, _, onCleanup) => {
+  if (!input) {
+    emit('close');
+    return;
+  }
   let active = true;
   onCleanup(() => { active = false; });
   src.value = '';
@@ -41,12 +48,12 @@ function imageFinished(event: Event) {
 }
 
 function step(direction: number) {
-  const next = index.value + direction;
-  if (!saving.value && next >= 0 && next < props.files.length) index.value = next;
+  const next = props.files[index.value + direction];
+  if (!saving.value && next) selectedId.value = next.id;
 }
 
 async function download() {
-  if (saving.value) return;
+  if (saving.value || !request.value) return;
   saving.value = true;
   saveError.value = '';
   try {
@@ -60,7 +67,7 @@ async function download() {
 </script>
 
 <template>
-  <ModalPanel class="photo-preview" :title="current.name" :busy="saving" @close="emit('close')"
+  <ModalPanel v-if="current" class="photo-preview" :title="current.name" :busy="saving" @close="emit('close')"
     @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
     <div class="photo-stage" :aria-busy="loading">
       <p v-if="previewError" role="alert">{{ previewError }}</p>

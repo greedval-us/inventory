@@ -21,10 +21,13 @@ async function start() {
   const services = createApplicationServices({
     userData: app.getPath('userData'), name: app.getName(), version: app.getVersion(),
   });
-  let window;
+  /** @type {Electron.BrowserWindow | null} */
+  let window = null;
   const photos = createPhotoProtocol(services, () => window);
   // Stream responses are available on both the current and the Windows 7 Electron runtimes.
-  protocol.registerStreamProtocol(photoScheme, (request, reply) => { photos.respond(request).then(reply); });
+  protocol.registerStreamProtocol(photoScheme, (request, reply) => {
+    photos.respond(request).then(response => reply(response.data ? response : { statusCode: response.statusCode }));
+  });
   function openWindow() {
     window = createMainWindow(appPath, rendererUrl);
     window.once('closed', () => { window = null; });
@@ -50,6 +53,7 @@ async function start() {
   await openWindow();
 }
 
+/** @param {unknown} error */
 function reportStartupError(error) {
   console.error('Inventory startup', error);
   dialog.showErrorBox('Inventory', 'Не удалось открыть приложение. Проверьте сборку и повторите запуск.');

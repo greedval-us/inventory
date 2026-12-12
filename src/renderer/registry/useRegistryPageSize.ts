@@ -6,20 +6,24 @@ import { fittingPageSize } from './fittingPageSize.js';
 interface SectionPage { id: number; total: number; offset: number }
 
 function measurePage(area: HTMLElement, cards: HTMLElement[], sections: SectionPage[], maxSize: number) {
-  const lastCard = cards[cards.length - 1];
+  const lastCard = cards.at(-1);
+  if (!lastCard) return 0;
   const bottom = lastCard.getBoundingClientRect().bottom - area.getBoundingClientRect().top + area.scrollTop;
   // Everything except the bodies and pagers stays in place, including notices and horizontal scrollbars.
   let available = area.clientHeight - parseFloat(getComputedStyle(area).paddingBottom) - bottom;
-  const tables = cards.map((card, index) => {
-    const body = card.querySelector('tbody')!;
+  const tables = [];
+  for (const [index, card] of cards.entries()) {
+    const section = sections[index];
+    const body = card.querySelector('tbody');
+    if (!section || !body) return 0;
     const pager = card.querySelector<HTMLElement>('.grid-pagination');
     const pagerHeight = pager?.getBoundingClientRect().height ?? 32;
     available += body.getBoundingClientRect().height + (pager ? pagerHeight : 0);
-    return { body, ...sections[index], pagerHeight };
-  });
+    tables.push({ body, ...section, pagerHeight });
+  }
 
   // A single unusually long value can exceed the entire page. Its full text is available in the editor.
-  if (tables.length === 1) {
+  if (tables.length === 1 && tables[0]) {
     const { body, total, pagerHeight } = tables[0];
     const cell = body.querySelector('td[data-kind]');
     if (cell) {
@@ -124,7 +128,7 @@ export function useRegistryPageSize(store: ReturnType<typeof useRegistryStore>, 
     () => store.ready, () => store.hiddenMatchCount], scheduleMeasure, { flush: 'post' });
   onMounted(() => {
     observer = new ResizeObserver(scheduleMeasure);
-    observer.observe(resultsArea.value!, { box: 'border-box' });
+    if (resultsArea.value) observer.observe(resultsArea.value, { box: 'border-box' });
     document.fonts.addEventListener('loadingdone', scheduleMeasure);
     scheduleMeasure();
   });

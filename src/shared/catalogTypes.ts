@@ -1,18 +1,25 @@
 import type { FIELD_TYPE_LABELS } from './catalogFields.js';
+import type { ATTACHMENT_KINDS } from './attachmentKinds.js';
 
 export type FieldType = keyof typeof FIELD_TYPE_LABELS;
+export type AttachmentKind = typeof ATTACHMENT_KINDS[number]['value'];
 export interface Attachment { id: string; name: string; size: number }
 export type Cell = string | number | boolean | Attachment[] | null;
 export type Values = Record<string, Cell>;
-export interface TableField {
-  key: string;
+interface FieldDetails {
   label: string;
-  type: FieldType;
-  options?: string[];
-  fileKind?: string;
   required?: boolean;
   hint?: string;
 }
+type ScalarField = { type: Exclude<FieldType, 'files' | 'select'>; options?: never; fileKind?: never };
+type FileField = { type: 'files'; fileKind: AttachmentKind; options?: never };
+type SelectField = { type: 'select'; options: string[]; fileKind?: never };
+export type TableField = FieldDetails & { key: string } & (ScalarField | FileField | SelectField);
+export type FieldDefinition = FieldDetails & { key?: string } & (
+  | ScalarField
+  | { type: 'files'; fileKind?: AttachmentKind }
+  | (SelectField & { optionSources?: (string | null)[] })
+);
 export interface Collection { id: number; name: string }
 export interface RelativePosition { anchorId: number; placement: 'before' | 'after' }
 export type CollectionMove = { id: number } & RelativePosition;

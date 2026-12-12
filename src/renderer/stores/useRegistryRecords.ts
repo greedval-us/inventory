@@ -42,7 +42,11 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
   function setOffset(id: number, value: number) {
     offsets[id] = value;
     const starts = previousPages.get(id);
-    while (starts?.length && starts[starts.length - 1] >= value) starts.pop();
+    while (starts?.length) {
+      const last = starts.at(-1);
+      if (last === undefined || last < value) break;
+      starts.pop();
+    }
   }
 
   async function loadRows({ keepResults = false, groupId }: { keepResults?: boolean; groupId?: number } = {}) {
@@ -126,18 +130,17 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
     const starts = previousPages.get(id) ?? [];
     const oldSize = pageSize.value;
     if (direction === 1) {
-      if (starts[starts.length - 1] !== start) starts.push(start);
+      if (starts.at(-1) !== start) starts.push(start);
       previousPages.set(id, starts);
       setOffset(id, start + (group?.rows ?? rows.value).length);
     } else {
       // The distance between visited starts is the number of records that fit on that page.
-      const previous = starts[starts.length - 1];
+      const previous = starts.at(-1);
       if (previous !== undefined) pageSize.value = start - previous;
       setOffset(id, previous ?? Math.max(0, start - pageSize.value));
     }
     const sameSize = oldSize === pageSize.value;
-    const groupId = sameSize && group && !pendingLoads ? id : undefined;
-    return loadRows({ keepResults: sameSize, groupId });
+    return loadRows({ keepResults: sameSize, ...(sameSize && group && !pendingLoads ? { groupId: id } : {}) });
   }
 
   function setPageSize(size: number) {
@@ -147,7 +150,7 @@ export function useRegistryRecords(tableId: Ref<number | null>, collectionId: Re
       ? groups.value.some(group => group.total - group.offset > smallerPage)
       : total.value - offset.value > smallerPage;
     pageSize.value = size;
-    if (ready.value && needsReload) return loadRows({ keepResults: true });
+    return ready.value && needsReload ? loadRows({ keepResults: true }) : undefined;
   }
 
   return { rows, groups, total, offset, pageSize, field, query, error, loading, loadRows,

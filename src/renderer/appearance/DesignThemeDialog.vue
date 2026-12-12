@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { Check } from 'lucide-vue-next';
 import { DESIGN_THEME_LABELS } from '../../shared/settings.js';
-import { useAppearanceStore } from '../stores/appearanceStore.js';
+import { useAppearanceStore } from '../stores/appearanceStore';
 import ModalPanel from '../registry/ModalPanel.vue';
 import DesignEmblem from './DesignEmblem.vue';
 import DesignLandscape from './DesignLandscape.vue';
@@ -12,7 +12,7 @@ const panel = ref<InstanceType<typeof ModalPanel>>();
 const appearance = useAppearanceStore();
 const choosing = ref(false);
 
-async function choose(designTheme: string) {
+async function choose(designTheme: keyof typeof DESIGN_THEME_LABELS) {
   if (choosing.value) return;
   choosing.value = true;
   await Promise.all([appearance.setAppearance({ designTheme }), panel.value?.finish()]);

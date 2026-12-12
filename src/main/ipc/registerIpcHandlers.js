@@ -6,15 +6,22 @@ import { createExcelExport } from '../windows/excelExport.js';
 import { createExcelImport } from '../windows/excelImport.js';
 import { createAttachmentDialogs } from '../windows/attachmentDialogs.js';
 
+/** @param {import('./types').IpcContext} context */
 export function registerIpcHandlers({ ipcMain, dialog, getWindow, rendererUrl, services, photos }) {
   const picker = createDatabasePicker({ dialog, getWindow, services });
   const attachments = createAttachmentDialogs({ dialog, getWindow, services });
   const excelImport = createExcelImport({ dialog, getWindow, services });
+  /** @param {import('../../shared/inventoryApi').InventoryApi['openDatabase']} action */
   async function chooseDatabase(action) {
     const revision = services.databaseRevision;
     try { return await action(); }
     finally { if (services.databaseRevision !== revision) excelImport.reset(); }
   }
+  /**
+   * @template {keyof import('../../shared/inventoryApi').ChannelApi} C
+   * @param {C} channel
+   * @param {NoInfer<import('./types').ChannelHandler<C>>} action
+   */
   function handle(channel, action) {
     ipcMain.handle(channel, async (event, ...args) => {
       const window = getWindow();
@@ -24,7 +31,8 @@ export function registerIpcHandlers({ ipcMain, dialog, getWindow, rendererUrl, s
         throw new Error('Запрос отклонён.');
       }
       try {
-        return await action(...args);
+        // Electron erases the argument tuple. Services validate the actual input at runtime.
+        return await action(.../** @type {Parameters<typeof action>} */ (args));
       } catch (error) {
         if (error instanceof CatalogError) throw new Error(error.message);
         console.error(`Inventory IPC ${channel}`, error);
@@ -53,7 +61,14 @@ export function registerIpcHandlers({ ipcMain, dialog, getWindow, rendererUrl, s
   handle(CHANNELS.SET_THEME, theme => services.settings.setTheme(theme));
   handle(CHANNELS.GET_APPEARANCE, () => services.settings.getAppearance());
   handle(CHANNELS.SET_APPEARANCE, appearance => services.settings.setAppearance(appearance));
-  for (const [operation, channel] of Object.entries(CATALOG_CHANNELS)) {
-    handle(channel, input => services.catalog[operation](input));
+  /** @type {import('./types').CatalogHandlers} */
+  const catalog = services.catalog;
+  /** @template {keyof import('./types').CatalogHandlers} K @param {K} name */
+  function registerCatalog(name) {
+    handle(CATALOG_CHANNELS[name], (...args) => catalog[name](...args));
+  }
+  const operations = /** @type {(keyof typeof CATALOG_CHANNELS)[]} */ (Object.keys(CATALOG_CHANNELS));
+  for (const operation of operations) {
+    registerCatalog(operation);
   }
 }
