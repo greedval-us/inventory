@@ -44,9 +44,9 @@
     "pinia": "3.0.3",
     "resedit": "3.1.0",
     "rimraf": "file:scripts/packaging/temp-cleanup",
-    "tar": "8.1.4",
+    "tar": "8.2.4",
     "typescript": "5.9.3",
-    "vite": "7.3.7",
+    "vite": "7.3.8",
     "vue": "3.5.44",
     "vue-router": "4.5.1",
     "vue-tsc": "3.4.1"
@@ -60,7 +60,11 @@
       "unzipper": "0.12.5",
       "uuid": "11.1.1"
     },
-    "minimatch@>=7 <11.0.8": "11.0.10",
+    "glob@^14": "15.0.21",
+    "minimatch@>=7 <11.0.25": "11.0.25",
+    "app-builder-lib": {
+      "semver@>=7 <7.8.6": "7.8.6"
+    },
     "tar@^7": "$tar",
     "temp@0.9.4": {
       "rimraf": "$rimraf"
